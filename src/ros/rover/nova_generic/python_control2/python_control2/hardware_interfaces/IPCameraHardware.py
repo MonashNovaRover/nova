@@ -1,0 +1,186 @@
+#!/usr/bin/python3
+"""
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Hardware interface for connecting to and controlling
+ONVIF compatible IP cameras.
+
+This interface uses continuous pan, tilt and zoom.
+If the camera does not support continuous movement in
+panning and tilting or zoom, setting the velocity for
+those unsupported ones will NOT work.
+
+Ongoing pan and tilt movements, and ongoing zoom
+movements, can be stopped by invoking
+"<name>/stop_pan_tilt" and "<name>/stop_zoom" events
+respectively. (found in the EventCollection context)
+
+You may also simply set the velocity to zero, but
+this may be unreliable if the camera does not correctly
+interpret this value (though the ONVIF spec says
+this shouldn't be the case).
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+EVENTS:
+  - <name>/stop_pan_tilt
+  - <name>/stop_zoom
+COMMAND INTERFACES:
+  - <name>/pan_tilt_velocity [x (-1 to 1), y (-1 to 1)]
+  - <name>/zoom_velocity (-1 to 1)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+PACKAGE: 	python_control2
+AUTHOR(S):	Tharuke Jayasinghe
+CREATION:	24/11/2026
+EDITED:		29/11/2026
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TODO:
+ - https://www.onvif.org/onvif/specs/srv/ptz/ONVIF-PTZ-Service-Spec.pdf
+ - Note: I should add my choice to use generic in the pull request - using anything other than the generic means we need to do additional calculations (at least from what the spec sheet says), so it would be less GENERIC LMAO AS THE NAME SUGGESTS to different cameras
+   - Also makes joystick control more elegant (no need to convert stuff to -1 to 1 when we got it directly)
+   - Though a possible improvement would be to check all supported spaces.
+     - Though is there a point, because ONVIF spec says generic is the minimum to support. So we can assume that the rest will be unsupported too? So is it worth it? /shrug
+ - Many possible improvements:
+   - See code
+   - Just because the camera does not support CONTINUOUS movement does not mean it can't support it altogether.
+     - e.g. Relative might still be supported. We can handle these cases to make it more robust (or pick a better cam smhsmh LMAO).
+       - SupportedPTZSpaces in PTZ nodes is useful
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+"""
+from typing import Optional
+
+from onvif.client import ONVIFClient
+from onvif.utils.exceptions import ONVIFOperationException
+from teleop_python_utils import EventCollection
+
+from ..controller_manager.Interface import InterfaceCollection
+from .HardwareInterface import HardwareInterface
+from ..controller_manager.Contexts import Contexts
+
+
+class IPCameraHardware(HardwareInterface):
+    def __init__(self, contexts: Contexts, ip: str, port: int, username: str, password: str, req_timeout=10):
+        """
+        TODO: Docstring
+        :param contexts:
+        :param ip:
+        :param port:
+        :param username:
+        :param password:
+        :param req_timeout:
+        """
+        super().__init__(contexts)
+
+        self.declare_parameter("ip", ip, "IP of the camera")
+        self.declare_parameter("port", port, "Port of the camera")
+        self.declare_parameter("username", username, "Username for camera log-in")
+        self.declare_parameter("password", password, "Password for camera log-in")
+        self.declare_parameter("req_timeout", req_timeout, "Request timeout for each ONVIF command (in seconds)")
+
+        # Setup stop event callbacks.
+        if EventCollection in contexts:
+            events = contexts[EventCollection]
+            events[f"{self.name}/stop_pan_tilt"].add_callback(self.stop_pan_tilt)
+            events[f"{self.name}/stop_zoom"].add_callback(self.stop_zoom)
+        else:
+            self.logger.error("Could not find EventCollection in the python control contexts, cannot set up stop_pan_tilt and stop_zoom events.")
+            self.logger.warning("Any stop calls through events will not work. Stops with setting velocity to 0 should still work.")
+
+    def on_configure(self, command_interfaces: InterfaceCollection, state_interfaces: InterfaceCollection) -> Optional[
+        bool]:
+        """
+        Used to set up your HardwareInterface. Run once before any other class method.
+        Use this method to get data from self.node, and get references to any command or state interface you need.
+
+        :param command_interfaces: A collection of Interfaces used to send messages to hardware. Get any command
+        interfaces you need from this, then store them in member variables.
+        :param state_interfaces: A collection of Interfaces containing the current state of the robot. Get any state
+        interfaces you need from this, then store them in member variables.
+        :returns: None or True if configured successfully. False otherwise.
+        """
+        # TODO: Possibly split into multiple methods if this becomes too long.
+
+        # Update params
+        self.ip: str = self.get_parameter("ip").value
+        self.port: int = self.get_parameter("port").value
+        self.username: str = self.get_parameter("username").value
+        self.password: str = self.get_parameter("password").value
+        self.req_timeout: int = self.get_parameter("req_timeout").value
+
+        # Get command interfaces
+        self.pantilt_velo_cmd = command_interfaces[f"{self.name}/pan_tilt_velocity"]
+        self.zoom_velo_cmd = command_interfaces[f"{self.name}/zoom_velocity"]
+
+        # Validate command interface configuration
+        if not self.pantilt_velo_cmd:
+            self.logger.warn(f"IP camera '{self.name}' does not have configured command interface: '{self.name}/pan_tilt_velocity'")
+        if not self.zoom_velo_cmd:
+            self.logger.warn(f"IP camera '{self.name}' does not have configured command interface: '{self.name}/zoom_velocity'")
+
+        # Connect to camera
+        # TODO: Add more description
+        self.logger.info(f"Connecting to camera...")
+
+        self.cam = ONVIFClient(
+            host=self.ip,
+            port=self.port,
+            username=self.username,
+            password=self.password,
+            timeout=self.req_timeout
+        )
+
+        try:
+            profiles = self.cam.media().GetProfiles()
+
+            if not profiles:
+                self.logger.error(f"Cannot use PTZ: IP camera '{self.name}' as no media profiles are configured.")
+                # Possible future improvement: create a media profile using media().CreateProfile.
+                # This may be involved to do (and I haven't investigated thoroughly), so I have not implemented it yet.
+                return False
+
+            profile = profiles[0]
+
+            if not profile.PTZConfiguration:
+                # Possible future improvement: AddPTZConfiguration, or pick the most optimal profile instead of first
+                self.logger.error(f"Cannot use PTZ: profile '{profile.Name}' used does not have a PTZ configuration.")
+                return False
+
+            # TODO: In the future before calls, verify if this exists (if not media_profile_token) and abort if not
+            #  Shouldn't be an issue, but just to be safe if the output of GetProfiles is malformed.
+            self.media_profile_token = profile.token
+
+            # Verify PTZ capabilities
+            ptz_node = self.cam.ptz().GetNode(profile.PTZConfiguration.NodeToken)
+            pan_tilt_supported: bool = True
+
+            if not ptz_node.SupportedPTZSpaces.ContinuousPanTiltVelocitySpace:
+                self.logger.warn(f"IP camera '{self.name}' does not support continuous pan and tilt. "
+                                 "Pan and tilt operations on this node will **not work**.")
+                pan_tilt_supported = False
+
+            if not ptz_node.SupportedPTZSpaces.ContinuousZoomVelocitySpace:
+                self.logger.warn(f"IP camera '{self.name}' does not support continuous zoom. "
+                                 "Zoom operations on this node will **not work**.")
+
+                # Error out if both pantilt and zoom are not supported
+                if not pan_tilt_supported:
+                    self.logger.error(f"Cannot use PTZ: IP camera '{self.name}' does not support continuous pan, tilt and zoom.")
+                    return False
+
+            return True
+        except ONVIFOperationException as e:
+            self.logger.error(str(e))
+            return False
+
+    def on_read(self, now: float, period: float):
+        """
+        Called to read values from hardware, and put them into stored state interfaces.
+        :param now: The current time, in seconds
+        :param period: The time elapsed since the last update, in seconds.
+        """
+        pass
+
+    def on_write(self, now: float, period: float):
+        """
+        Called to write to hardware using values stored in command interfaces.
+        :param now: The current time, in seconds
+        :param period: The time elapsed since the last update, in seconds.
+        """
+        pass
