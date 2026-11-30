@@ -21,6 +21,7 @@ from can_sleuth.devices import sensor_emulator
 from can_sleuth.devices import led as LED #gotta rename some things
 from can_sleuth.devices import battery
 from can_sleuth.devices import battery_emulator
+from can_sleuth.devices import qcmd_tracer
 
 def assert_vcan(interface):
     if not os.path.isdir(f"/sys/devices/virtual/net/{interface}"):
@@ -85,6 +86,24 @@ def led(interface = "can0", emulate=False):
     devices = [LED.LEDStrip("led", interface)]
     return devices
 
+def excavation_construction25_26(interface="can0", emulate=False):
+    """The Excavation and Construction payload, driven by a single QCMD.
+
+    Motor CAN IDs are as per section 4.1.1 of the ARCh 2026 CAN Bus Reference Sheet.
+    """
+    motorNames = {
+            0x0D1: "bucket",
+            0x0C1: "arms",
+            0x0D2: "forklift",
+            0x0C2: "spare",
+            }
+
+    devices = [qcmd_tracer.QCMD("E&C QCMD", interface, motorNames)]
+
+    # TODO: add a QCMD emulator once one exists
+
+    return devices
+
 def science25_26(interface="can1", emulate=False):
     canId = 0x4FF
     
@@ -110,6 +129,7 @@ allSystems = {
         "drive25_26": drive25_26,
         "taipan_spherical": taipan_spherical,
         "science25_26": science25_26,
+        "ec25_26": excavation_construction25_26,
         "led": led
         }
 
