@@ -68,6 +68,9 @@ class IPCameraHardware(HardwareInterface):
         """
         super().__init__(contexts)
 
+        self.last_pantilt_velo: list[float | int] = []
+        self.last_zoom_velo: float | int = -2
+
         self.declare_parameter("ip", ip, "IP of the camera")
         self.declare_parameter("port", port, "Port of the camera")
         self.declare_parameter("username", username, "Username for camera log-in")
@@ -142,9 +145,7 @@ class IPCameraHardware(HardwareInterface):
                 self.logger.error(f"Cannot use PTZ: profile '{profile.Name}' used does not have a PTZ configuration.")
                 return False
 
-            # TODO: In the future before calls, verify if this exists (if not media_profile_token) and abort if not
-            #  Shouldn't be an issue, but just to be safe if the output of GetProfiles is malformed.
-            self.media_profile_token = profile.token
+            self.media_profile_token = profile.token # Needed for ptz calls
 
             # Verify PTZ capabilities
             ptz_node = self.cam.ptz().GetNode(profile.PTZConfiguration.NodeToken)
@@ -168,6 +169,26 @@ class IPCameraHardware(HardwareInterface):
         except ONVIFOperationException as e:
             self.logger.error(str(e))
             return False
+
+    def stop_pan_tilt(self):
+        """
+        Sends a stop request to all pan and tilt movements.
+        """
+        if not self.media_profile_token:
+            return
+
+        self.cam.ptz().Stop(self.media_profile_token, PanTilt=True, Zoom=False)
+        self.last_pantilt_velo = []
+
+    def stop_zoom(self):
+        """
+        Sends a stop request to all zoom movements.
+        """
+        if not self.media_profile_token:
+            return
+
+        self.cam.ptz().Stop(self.media_profile_token, PanTilt=False, Zoom=True)
+        self.last_zoom_velo = -2
 
     def on_read(self, now: float, period: float):
         """
