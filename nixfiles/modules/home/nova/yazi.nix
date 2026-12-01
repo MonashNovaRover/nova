@@ -74,8 +74,32 @@ in
               { mime = "application/{*zip,tar,bzip2,7z*,rar,xz,zstd,java-archive}"; run = "ouch"; }
             ];
           };
-          opener.open = [
-            { run = "xdg-open \"$@\""; desc = "Open"; }
+          opener = {
+            edit = [
+              {
+                run = ''${pkgs.vim}/bin/vim "$@"'';
+                block = true;
+                desc = "Edit with Vim";
+              }
+            ];
+
+            open = [
+              {
+                run = ''xdg-open "$@"'';
+                desc = "Open";
+              }
+            ];
+          };
+
+          open.rules = [
+            {
+              mime = "text/*";
+              use = "edit";
+            }
+            {
+              mime = "*";
+              use = "open";
+            }
           ];
         };
         keymap.manager.prepend_keymap = [
