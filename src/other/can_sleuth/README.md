@@ -10,16 +10,25 @@ To build and run just can_sleuth instead of the whole workspace:
 ```
 nova-build -A pkgs.python3Packages.nova-can-sleuth -o /tmp/can_sleuth
 /tmp/can_sleuth/bin/can_sleuth --help
+```
 
 ```
 $ ./main.py --help
-usage: ./main.py [[-e | --emulate] [{-i | --interface} INTERFACE ] PAYLOAD]
+usage: ./main.py [[-e | --emulate] [{-i | --interface} INTERFACE ] PAYLOAD [{-o | --output} OUTPUT]
 
-Available Payloads/Systems: drive taipan drive25_26 taipan_spherical
+Available Payloads/Systems: drive taipan drive25_26 taipan_spherical science25_26 ec25_26 led
 
-E.g. to emulate+trace taipan:       `./main.py -e taipan`
-     to trace drive on can2:        `./main.py --interface can2 drive`
-     to emulate+trace drive+taipan: `./main.py -e drive -e taipan`
+Available Outputs: tui gui txt
+
+E.g. to emulate+trace taipan:           `./main.py -e taipan`
+     to trace drive on can2 with gui:   `./main.py --interface can2 drive -o gui`
+     to emulate+trace drive+taipan:     `./main.py -e drive -e taipan`
+```
+
+Emulating (`-e`) is only allowed on a virtual canbus. To make one:
+```
+sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up
+./main.py -e -i vcan0 ec25_26
 ```
 
 At the top we have the Manager, which then has a list of outputs and a list of
@@ -57,6 +66,20 @@ Systems (payloads):
 - Tile Placer (not implemented)
 - Excavation & Construction 25/26 (`ec25_26`)
 - Science 25/26 (not implmented)
+
+### QCMD
+
+CAN IDs and data formats follow the ARCh 2026 CAN Bus Reference Sheet (sections 4.1 and 5.3).
+Both devices take a dictionary of motor control CAN ID: motor name, e.g.
+`{0x0D1: "bucket", 0x0C1: "arms"}`, so the same classes work for any payload that uses a QCMD.
+
+- Tracer (`devices/qcmd_tracer.py`): shows each motor's last effort command (as % and
+  approximate output voltage) and current limit.
+- Emulator (`devices/qcmd_emulator.py`): shows the output each motor would actually produce.
+  The real QCMD sends no telemetry, so the emulator does not send any CAN frames either.
+  - The current limit is modelled as a cap on the effort (the real firmware limits current).
+  - A motor stops if no command arrives for `COMMAND_TIMEOUT` (0.5 s). This is a placeholder
+    until electrical confirms the firmware's real behaviour.
 
 Devices have several attributes that can be logged/displayed
 
