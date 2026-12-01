@@ -195,6 +195,7 @@ class IPCameraHardware(HardwareInterface):
         if not self.media_profile_token:
             return
 
+        self.logger.debug(f"Sending stop PT request")
         self.cam.ptz().Stop(self.media_profile_token, PanTilt=True, Zoom=False)
         self.last_pantilt_velo = []
 
@@ -205,6 +206,7 @@ class IPCameraHardware(HardwareInterface):
         if not self.media_profile_token:
             return
 
+        self.logger.debug(f"Sending stop zoom request")
         self.cam.ptz().Stop(self.media_profile_token, PanTilt=False, Zoom=True)
         self.last_zoom_velo = -2
 
