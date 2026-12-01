@@ -7,7 +7,7 @@ Can Sleuth / Simulator
 Helper functions for creating all devices in payloads/
 systems.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-EDITED BY: Orlando Chamberlain
+EDITED BY: Orlando Chamberlain, Nageeb Moin
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 '''
 
@@ -22,6 +22,7 @@ from can_sleuth.devices import led as LED #gotta rename some things
 from can_sleuth.devices import battery
 from can_sleuth.devices import battery_emulator
 from can_sleuth.devices import qcmd_tracer
+from can_sleuth.devices import qcmd_emulator
 
 def assert_vcan(interface):
     if not os.path.isdir(f"/sys/devices/virtual/net/{interface}"):
@@ -100,7 +101,9 @@ def excavation_construction25_26(interface="can0", emulate=False):
 
     devices = [qcmd_tracer.QCMD("E&C QCMD", interface, motorNames)]
 
-    # TODO: add a QCMD emulator once one exists
+    if emulate:
+        assert_vcan(interface)
+        devices.append(qcmd_emulator.QCMDEmulator("E&C QCMD (emu)", interface, motorNames))
 
     return devices
 

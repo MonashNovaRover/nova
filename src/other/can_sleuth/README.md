@@ -43,7 +43,7 @@ Devices
 - BLCMD
 - CMD (not implemented)
 - Arm baseboard (not implemented)
-- QCMD (not implemented)
+- QCMD
 - LED Driver (not implemented)
 - Kiln (not implemented)
 - Misc Science stuff (not implemented)
@@ -55,6 +55,7 @@ Systems (payloads):
 - Drive
 - Scraper (not implemented)
 - Tile Placer (not implemented)
+- Excavation & Construction 25/26 (`ec25_26`)
 - Science 25/26 (not implmented)
 
 Devices have several attributes that can be logged/displayed

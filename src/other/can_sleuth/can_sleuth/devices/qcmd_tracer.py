@@ -14,11 +14,46 @@ EDITED BY: Nageeb Moin
 '''
 
 import struct
-from typing import Dict
+from typing import Dict, Optional
 
 import jcan
 
 from . import candevice
+
+
+def decodeControl(data: bytes) -> Optional[int]:
+    """Decode a motor control (speed) payload.
+
+    :param data: the CAN frame payload
+    :return: the signed control value (-0x8000 to 0x7FFF), or None if the payload is too short
+    """
+    if len(data) < 2:
+        return None
+    (controlValue,) = struct.unpack(">h", data[:2])
+    return controlValue
+
+
+def decodeCurrentLimit(data: bytes) -> Optional[int]:
+    """Decode a motor current limit payload.
+
+    :param data: the CAN frame payload
+    :return: the current limit (only 7 bits are used, so 0x7F is the maximum), or None if the payload is empty
+    """
+    if len(data) < 1:
+        return None
+    return data[0]
+
+
+def validateMotorIds(motorNames: Dict[int, str]):
+    """Check that every motor control CAN ID ends in 1 or 2 (motor 1 or motor 2 of a microcontroller).
+
+    :param motorNames: dictionary of motor control CAN ID: motor name
+    :raises ValueError: if a CAN ID is not a motor control ID
+    """
+    for controlId in motorNames:
+        motorNumber = controlId & 0xF # The last hex digit of the CAN ID is the motor number (1 or 2)
+        if motorNumber not in (1, 2):
+            raise ValueError(f"QCMD motor CAN ID {controlId:#05x} must end in 1 or 2")
 
 
 class QCMD(candevice.CanDevice):
@@ -54,10 +89,7 @@ class QCMD(candevice.CanDevice):
         :param motorNames: dictionary of motor control CAN ID: motor name, e.g.
             {0x0D1: "bucket", 0x0C1: "arms"}. The control CAN ID must end in 1 or 2.
         """
-        for controlId in motorNames:
-            motorNumber = controlId & 0xF # The last hex digit of the CAN ID is the motor number (1 or 2)
-            if motorNumber not in (1, 2):
-                raise ValueError(f"QCMD motor CAN ID {controlId:#05x} must end in 1 or 2")
+        validateMotorIds(motorNames)
 
         # Listen to the control and current limit messages for every motor
         canIdList = []
@@ -87,12 +119,12 @@ class QCMD(candevice.CanDevice):
         data = bytes(frame.data)
         attr.raw = "0x" + data.hex()
 
-        if len(data) < 2:
+        controlValue = decodeControl(data)
+        if controlValue is None:
             attr.value = "bad length"
             attr.priority = self.Attribute.Priority.ERROR
             return
 
-        (controlValue,) = struct.unpack(">h", data[:2])
         effortFraction = controlValue / QCMD.MAX_CONTROL_VALUE
         outputVoltage = effortFraction * QCMD.SUPPLY_VOLTAGE
 
@@ -105,12 +137,12 @@ class QCMD(candevice.CanDevice):
         data = bytes(frame.data)
         attr.raw = "0x" + data.hex()
 
-        if len(data) < 1:
+        currentLimit = decodeCurrentLimit(data)
+        if currentLimit is None:
             attr.value = "bad length"
             attr.priority = self.Attribute.Priority.ERROR
             return
 
-        currentLimit = data[0]
         limitPercent = currentLimit / QCMD.MAX_CURRENT_LIMIT * 100
 
         attr.value = f"{currentLimit}/{QCMD.MAX_CURRENT_LIMIT} ({limitPercent:.0f}%)"
