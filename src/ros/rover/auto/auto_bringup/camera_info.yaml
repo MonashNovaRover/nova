@@ -1,20 +1,22 @@
 image_width: 1280
 image_height: 720
-camera_name: "fisheye_camera"
+camera_name: "loc_camera"
 camera_matrix:
   rows: 3
   cols: 3
-  data: [fx, 0, cx, 0, fy, cy, 0, 0, 1]
-distortion_model: equidistant
+  data: [1039.39303, 0.000000, 956.991528, 0.000000, 1042.67544, 578.111973, 0.000000, 0.000000, 1.000000]
+distortion_model: plumb_bob
 distortion_coefficients:
   rows: 1
   cols: 5
-  data: [k1, k2, t1, t2, k3]
+  data: [0.02910828, -0.0849774, 0.003027, -0.00222565, 0.03403793]
 rectification_matrix:
   rows: 3
   cols: 3
-  data: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  data: [1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000]
 projection_matrix:
   rows: 3
   cols: 4
-  data: [fx, 0, cx, 0, 0, fy, cy, 0, 0, 0, 1, 0]
+  data: [1039.39303, 0.000000, 956.991528, 0.000000,
+        0.000000, 1042.67544, 578.111973, 0.000000,
+        0.000000, 0.000000, 1.000000, 0.000000]

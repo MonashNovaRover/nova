@@ -9,6 +9,8 @@
   xacro,
   aruco-opencv,
   aruco-opencv-msgs,
+  apriltag-ros,
+  image-proc,
   robot-state-publisher,
   controller-manager,
   ros2-control,
@@ -19,7 +21,7 @@
   image-view,
   image-transport,
   navigation2,
-  depthai-ros,
+  #depthai-ros,
   ground-segmentation-ros2,
   nova-behavior-tree,
   nova-object-localisation,
@@ -77,12 +79,14 @@ buildRosPackage rec {
       ros2-controllers
       aruco-opencv
       aruco-opencv-msgs
+      apriltag-ros
+      image-proc
       pluginlib
       robot-localization
       image-view
       image-transport
       navigation2
-      depthai-ros
+      #depthai-ros
       ground-segmentation-ros2
       nova-behavior-tree
       nova-object-localisation
