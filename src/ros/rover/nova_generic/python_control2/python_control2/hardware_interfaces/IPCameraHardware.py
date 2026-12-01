@@ -55,6 +55,24 @@ from .HardwareInterface import HardwareInterface
 from ..controller_manager.Contexts import Contexts
 
 
+def clamp(values: list[float | int], min_bound: float | int, max_bound: float | int) -> list[float | int]:
+    """
+    Clamps values to within provided bounds.
+
+    :param values: A list of values to clamp to bounds.
+    :param max_bound: The maximum each value can be.
+    :param min_bound: The minimum each value can be.
+    :return: The list of values provided clamped to provided bounds.
+    """
+    clamped_values: list[float | int] = []
+
+    for value in values:
+        new_value = min(max(value, min_bound), max_bound)
+        clamped_values.append(new_value)
+
+    return clamped_values
+
+
 class IPCameraHardware(HardwareInterface):
     def __init__(self, contexts: Contexts, ip: str, port: int, username: str, password: str, req_timeout=10):
         """
@@ -204,4 +222,47 @@ class IPCameraHardware(HardwareInterface):
         :param now: The current time, in seconds
         :param period: The time elapsed since the last update, in seconds.
         """
-        pass
+        if not self.media_profile_token:
+            return
+
+        # Handle panning and tilting
+        if self.pantilt_velo_cmd and len(self.pantilt_velo_cmd.value) == 2:
+            clamped_pantilt_velo: list[float | int] = clamp(self.pantilt_velo_cmd.value, -1, 1)
+
+            if clamped_pantilt_velo != self.last_pantilt_velo:
+                try:
+                    self.logger.debug(f"Got PT velo: {self.pantilt_velo_cmd.value}, setting {clamped_pantilt_velo}")
+
+                    self.cam.ptz().ContinuousMove(self.media_profile_token, {
+                        'PanTilt': {
+                            'x': clamped_pantilt_velo[0],
+                            'y': clamped_pantilt_velo[1],
+                            'space': "http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace"
+                        }
+                    })
+
+                    self.last_pantilt_velo = clamped_pantilt_velo
+                except ONVIFOperationException as e:
+                    self.logger.error(f"Setting PT velocity to {clamped_pantilt_velo} failed: {e}")
+                    self.last_pantilt_velo = [] # Trigger a retry
+
+        # Handle zoom
+        if self.zoom_velo_cmd:
+            clamped_zoom_velo: float | int = clamp([self.zoom_velo_cmd.value], -1, 1)[0]
+
+            if clamped_zoom_velo != self.last_zoom_velo:
+                try:
+                    self.logger.debug(f"Got Zoom velo: {self.zoom_velo_cmd.value}, setting {clamped_zoom_velo}")
+
+                    self.cam.ptz().ContinuousMove(self.media_profile_token, {
+                        'Zoom': {
+                            'x': clamped_zoom_velo,
+                            'space': "http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace"
+                        }
+                    })
+
+                    self.last_zoom_velo = clamped_zoom_velo
+                except ONVIFOperationException as e:
+                    self.logger.error(f"Setting zoom velocity to {clamped_zoom_velo} failed: {e}")
+                    self.last_zoom_velo = -2 # Trigger a retry
+
