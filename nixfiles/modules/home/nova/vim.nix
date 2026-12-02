@@ -85,7 +85,7 @@ in
         augroup LargeFile
           autocmd!
           autocmd BufReadPost *
-            \ if getfsize(expand("%")) >= 1024 * 1024 |
+            \ if getfsize(expand("%")) >= 1024 * 256 | " Disable swap and syntax highlighting for files over 256kB
             \ setlocal noswapfile |
             \ setlocal syntax=off |
             \ endif
@@ -97,9 +97,6 @@ in
         command! Zellij terminal zellij
         command! Z terminal zellij
 
-        " Linter options
-        let g:ale_enabled = 1
-
         " Explicitly select configured linters only
         let g:ale_linters_explicit = 1
 
@@ -110,28 +107,28 @@ in
         let g:ale_lint_on_insert_leave = 1
 
         " Performance
-        let g:ale_lint_delay = 300
-        let g:ale_maximum_file_size = 500000
+        let g:ale_lint_delay = 180 " Lint after 180ms
+        let g:ale_maximum_file_size = 250000 " Stop linting for 250kB files
 
         " Linters by filetype
         let g:ale_linters = {
-        \   'python': ['ruff'],
+        \   'python': ['ruff', 'ty'],
         \   'javascript': ['biome'],
         \   'javascriptreact': ['biome'],
         \   'typescript': ['biome'],
         \   'typescriptreact': ['biome'],
         \   'json': ['biome'],
         \   'jsonc': ['biome'],
-        \   'html': ['htmlhint'],
-        \   'css': ['stylelint'],
-        \   'c': ['clang'],
-        \   'cpp': ['clangtidy'],
+        \   'css': ['biome'],
+        \   'html': ['tidy'],
+        \   'c': ['clangd'],
+        \   'cpp': ['clangd'],
         \   'nix': ['statix', 'deadnix'],
         \   'sh': ['shellcheck'],
         \   'bash': ['shellcheck'],
-        \   'markdown': ['markdownlint'],
+        \   'markdown': ['rumdl'],
+        \   'openscad': ['openscad-lsp'],
         \   'xml': ['xmllint'],
-        \   'yaml': ['yamllint'],
         \}
 
         " Diagnostics
@@ -147,15 +144,14 @@ in
         " Diagnostic message format
         let g:ale_echo_msg_format = '[%linter%] %s [%severity%]'
 
-        " Clangd
-        let g:clangd_args = ['--background-index=false']
-
-        augroup WebFiletypes
+        augroup CustomFiletypes
           autocmd!
           autocmd BufRead,BufNewFile *.mjs setfiletype javascript
           autocmd BufRead,BufNewFile *.jsx setfiletype javascriptreact
           autocmd BufRead,BufNewFile *.tsx setfiletype typescriptreact
           autocmd BufRead,BufNewFile *.jsonc setfiletype jsonc
+          autocmd BufRead,BufNewFile *.part setfiletype json
+          autocmd BufRead,BufNewFile *.rviz setfiletype yaml
         augroup END
 
         " Lightline - Powerline-inspired statusline
@@ -214,9 +210,8 @@ in
         \ }
 
         " Clang-Tidy checks
-        let g:ale_cpp_clangtidy_checks = [
+        let s:clangd_checks = join([
         \   'bugprone-*',
-        \   'clang-analyzer-*',
         \   'performance-*',
         \   'modernize-*',
         \   'portability-*',
@@ -230,26 +225,31 @@ in
         \   '-modernize-avoid-c-arrays',
         \   '-modernize-use-auto',
         \   '-modernize-use-nodiscard',
-        \]
+        \   '-readability-identifier-naming',
+        \   '-bugprone-reserved-identifier',
+        \], ',')
+
+        let g:ale_cpp_clangd_options = '--background-index=false --clang-tidy --clang-tidy-checks=' . s:clangd_checks
+        let g:ale_c_clangd_options = '--background-index=false --clang-tidy --clang-tidy-checks=' . s:clangd_checks
 
         " Biome
-        let g:ale_javascript_biome_options = 'lint --max-diagnostics=100'
-        let g:ale_typescript_biome_options = 'lint --max-diagnostics=100'
-        let g:ale_json_biome_options = 'lint --max-diagnostics=100'
+        let g:ale_biome_options = '--max-diagnostics=100'
+        let g:ale_javascript_biome_use_global = 1
+
+        " Markdown
+        let g:ale_markdown_rumdl_options = '--disable MD013,MD022,MD024,MD025,MD026,MD029,MD031,MD032,MD033,MD034,MD036,MD041,MD046,MD047,MD048,MD049,MD050,MD055,MD060'
       '';
     };
 
     home.packages = with pkgs; [
       # Python
       ruff
+      ty
 
       # HTML
-      htmlhint
+      html-tidy
 
-      # CSS
-      stylelint
-
-      # JavaScript / TypeScript liner
+      # JavaScript / TypeScript / CSS
       biome
 
       # C / C++
@@ -263,13 +263,13 @@ in
       shellcheck
 
       # Markdown
-      markdownlint-cli2
+      rumdl
+
+      # Openscad
+      openscad-lsp
 
       # XML
       libxml2
-
-      # YAML
-      yamllint
     ];
   };
 }
