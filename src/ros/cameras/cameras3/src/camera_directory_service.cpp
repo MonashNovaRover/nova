@@ -28,7 +28,7 @@ struct V4lDevice {
 
 std::vector<V4lDevice> find_v4l_capture_devices(void);
 V4lDevice find_theta(void);
-V4lDevice find_rtsp(const std::string& rtsp_url);
+V4lDevice find_rtsp(const std::string& rtsp_name, const std::string& rtsp_url);
 
 class CameraDirectory : public rclcpp::Node
 {
@@ -52,6 +52,8 @@ class CameraDirectory : public rclcpp::Node
     // setup parameters
     this->get_configuration();
 
+
+
     // publish once
     this->publish_cameras();
     RCLCPP_INFO(this->get_logger(), "%sPolling v4l capture devices every %s%dms%s", C_QUIET, C_MODE, POLLING_PERIOD, C_RESET);
@@ -64,7 +66,7 @@ class CameraDirectory : public rclcpp::Node
   std::unordered_map<std::string, std::string> serial_remaps;
   std::string platform;
   std::string task;
-  std::string rtsp_url;
+  std::unordered_map<std::string, std::string> rtsp_cams;
   std::unordered_map<std::string, std::string> serial_overrides;
   std::unordered_map<std::string, std::string> camera_map;
   size_t last_device_count = -1;
@@ -81,7 +83,7 @@ class CameraDirectory : public rclcpp::Node
     std::stringstream log;
 
     if (this->get_parameter<std::string>("platform", platform)) {
-      log << C_QUIET << "Using platform root from " << C_SUBTITLE << platform << C_RESET << "\n";
+      log << C_QUIET << "\nUsing platform root from " << C_SUBTITLE << platform << C_RESET << "\n";
     } else {
       log << C_QUIET << "Node argument \"" << C_INPUT << "platform" << C_QUIET << "\" is empty" << C_RESET << "\n";
     }
@@ -92,12 +94,16 @@ class CameraDirectory : public rclcpp::Node
       log << C_QUIET << "Node argument \"" << C_INPUT << "task" << C_QUIET << "\" is empty" << C_RESET;
     }
 
-    if (this->get_parameter<std::string>("rtsp_url", rtsp_url)) {
-      log << C_QUIET << "IP Camera detected" << C_SUBTITLE << rtsp_url << C_RESET << "\n";
-    } else {
-      log << C_QUIET << "Node argument \"" << C_INPUT << "rtsp_url" << C_QUIET << "\" is empty" << C_RESET << "\n";
-    }
+    // Look for ip cameras from known list
+    std::vector<std::string> rtsp_names = this->list_parameters(std::vector<std::string>{RTSP_PREFIX}, 2).prefixes;
 
+    for (const auto& rtsp_name : rtsp_names) {
+        std::string rtsp_url;
+        if (this->get_parameter<std::string>((rtsp_name + ".url").c_str(), rtsp_url)) {
+            rtsp_cams.try_emplace(rtsp_name, rtsp_url);
+            log << C_QUIET << "IP Camera detected: " << C_SUBTITLE << rtsp_name << " -> " << rtsp_url << C_RESET << "\n";
+        } 
+    }
 
     // Pretty print cameras
     RCLCPP_INFO(this->get_logger(), "%s", log.str().c_str());
@@ -182,9 +188,12 @@ class CameraDirectory : public rclcpp::Node
       devices.emplace_back(theta_device);
     }
 
-    if (!rtsp_url.empty()) {
-      V4lDevice rtsp_device = find_rtsp(rtsp_url);
-      devices.emplace_back(rtsp_device);
+    for (const auto& [rtsp_name, rtsp_url] : rtsp_cams) {
+      // TODO: Vertify camera is online
+      if (!rtsp_name.empty() && !rtsp_url.empty()) {
+        V4lDevice rtsp_device = find_rtsp(rtsp_name, rtsp_url);
+        devices.emplace_back(rtsp_device);
+      }
     }
 
     std::stringstream log;
@@ -339,12 +348,12 @@ V4lDevice find_theta() {
   return theta_cam;
 }
 
-V4lDevice find_rtsp(const std::string& rtsp_url) {
+V4lDevice find_rtsp(const std::string& rtsp_name, const std::string& rtsp_url) {
   V4lDevice rtsp_cam;
 
-  rtsp_cam.devname = "/dev/rtsp";
-  rtsp_cam.model = "blahblahblah";
-  rtsp_cam.serial = "rtsp_cam";
+  rtsp_cam.devname = "Unused";
+  rtsp_cam.model = "Unused";
+  rtsp_cam.serial = rtsp_name;
   rtsp_cam.path = rtsp_url;
 
   return rtsp_cam;

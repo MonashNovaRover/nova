@@ -24,7 +24,7 @@ const ICE_SERVERS = [
 ];
 
 const HEARTBEAT_INTERVAL = 1000; // ms
-const MAX_LATENCY = 120; // ms
+const MAX_LATENCY = 500; // ms
 
 // H.265 hardware decoders tend to be intolerant of back-to-back forced
 // IDR/keyframe requests (e.g. during rapid zoom, which spikes display

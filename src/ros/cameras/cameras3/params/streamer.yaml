@@ -1,5 +1,5 @@
 camera_streamer:
-  ros__parameters:  
+  ros__parameters:
     serial_pipelines:
       # Development cameras
       anthony-cam:
@@ -11,7 +11,12 @@ camera_streamer:
       Ricoh_Theta_Cam:
         pipeline_type: theta
 
-      rtsp_cam:
+      ip_cam_1:
+        pipeline_type: rtsppassthrough
+        url: rtsp://admin:Having_Set0p%25*7@192.168.0.137:8554/Streaming/Channels/101
+        rtsp_protocol: udp
+        non_compliant_url: false
+      ip_cam_2:
         pipeline_type: rtsppassthrough
         url: rtsp://admin:Having_Set0p%25*7@192.168.0.137:8554/Streaming/Channels/102
         rtsp_protocol: udp
@@ -491,3 +496,15 @@ camera_streamer:
         sharpness: 0
         backlight_compensation: 0
 
+    rtsp_cams:
+      ip_cam_1:
+        pipeline_type: rtsppassthrough
+        url: rtsp://admin:Having_Set0p%25*7@192.168.0.137:8554/Streaming/Channels/101
+        rtsp_protocol: udp
+        non_compliant_url: false
+      ip_cam_1:
+        pipeline_type: rtsppassthrough
+        url: rtsp://admin:Having_Set0p%25*7@192.168.0.137:8554/Streaming/Channels/101
+        rtsp_protocol: udp
+        non_compliant_url: false
+ 

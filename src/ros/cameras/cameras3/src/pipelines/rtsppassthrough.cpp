@@ -125,7 +125,7 @@ GstElement* rtsppassthrough_pipeline(rclcpp::Node* streamer_node, const std::uni
   std::string section = "source";
   GstElement* gst_pipeline = gst_pipeline_new(props->serial.c_str());
   GstElement* source_rtsp = gst_element_factory_make("rtspsrc", "source_v4l");
-  GstElement* source_valve = gst_element_factory_make("valve", "source_valve"); 
+  GstElement* source_valve = gst_element_factory_make("valve", "source_valve");
   GstElement* source_queue = gst_element_factory_make("queue", "source_queue");
 
   if (
@@ -175,6 +175,8 @@ GstElement* rtsppassthrough_pipeline(rclcpp::Node* streamer_node, const std::uni
   NULL);
 
   // 3. Set element properties
+  g_object_set(source_valve, "drop", true, NULL);
+  gst_util_set_object_arg(G_OBJECT(source_valve), "drop-mode", "forward-sticky-events");
   set_rtspsource(source_rtsp, props);
   set_queue(source_queue);
 
@@ -183,8 +185,6 @@ GstElement* rtsppassthrough_pipeline(rclcpp::Node* streamer_node, const std::uni
   set_webrtcsink(webrtc_sink, props);
 
   // 4. Link elements
-  
-
   g_signal_connect(source_rtsp, "select-stream", G_CALLBACK(on_rtsp_select_stream), nullptr);
   
   g_signal_connect(source_rtsp, "pad-added", G_CALLBACK(on_rtsp_pad_added), source_valve);
@@ -241,7 +241,7 @@ std::unique_ptr<rtsppassthroughPipelineProperties> get_rtsppassthrough_pipeline_
   props->do_retransmission = set_property(streamer_node, camera, "do_retransmission", false);
 
   // 2. Finalize props
-  display_resolution(streamer_node, props, camera, 0);
+  //display_resolution(streamer_node, props, camera, 0);
 
   return props;
 }
@@ -254,9 +254,9 @@ void set_rtsppassthrough_pipeline_properties(GstElement* gst_pipeline, const std
   GstElement *source_valve = gst_bin_get_by_name(GST_BIN(gst_pipeline), "source_valve");
 
   // 2. Set properties for elements
-  g_object_set(source_valve, "drop", true, NULL);
+  //g_object_set(source_valve, "drop", true, NULL);
 
-  g_object_set(source_valve, "drop", false, NULL);
+  //g_object_set(source_valve, "drop", false, NULL);
 
   // 4. Unreference every element
   gst_object_unref(source_valve);
