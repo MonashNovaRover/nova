@@ -8,6 +8,7 @@
   rviz-imu-plugin,
   imu-transformer,
   usb-cam,
+  imu-filter-madgwick,
   fast-livo2,
   fast-calib,
   pcl,
@@ -40,6 +41,7 @@ buildRosPackage rec {
       imu-transformer
       fast-calib
       pcl
+      imu-filter-madgwick
       pcl-ros
       direct-visual-lidar-calibration;
   };
