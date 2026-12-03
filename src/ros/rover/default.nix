@@ -13,6 +13,7 @@
     // import ./core { inherit pkgs; }
     // import ./drive { inherit pkgs; }
     // import ./hardware_interfaces { inherit pkgs; }
+    // import ./mapping { inherit pkgs; }
     // import ./nova_generic { inherit pkgs; }
     // import ./old_inputs { inherit pkgs; }
     // import ./science { inherit pkgs; }

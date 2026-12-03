@@ -70,6 +70,7 @@
       nova-cameras
       nova-camera-msgs
       nova-locked-publisher
+      nova-mapping-bringup
       ;
     inherit (pkgs)
       nova-launch-scripts
