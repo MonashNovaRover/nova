@@ -115,10 +115,11 @@ in
     systemd.services.hydra-evaluator.environment.GC_DONT_GC = "true";
 
     systemd.services.hydra-setup = {
+      wants = [ "network-online.target" ];
+      after = [ "hydra-init.service" "network-online.target" ];
       description = "Set up Hydra";
       wantedBy = [ "multi-user.target" ];
       requires = [ "hydra-init.service" ];
-      after = [ "hydra-init.service" ];
       path = [ config.services.hydra.package ];
       serviceConfig = {
         Type = "oneshot";
