@@ -39,7 +39,7 @@ EDITED:   21/04/2026
 #include "arm_kinematics/inverse/inverse_kinematics_plugin.hpp"
 #include "arm_kinematics/plugin_loader.hpp"
 #include "arm_kinematics/utilities/aliases.hpp"
-#include "nova_interfaces/action/arm_plan_path.hpp"
+#include "nova_interfaces/action/arm_plan_task_path.hpp"
 #include "visibility_control.h"
 
 // To test in development, run from the root nova_path_planner dir:
@@ -51,8 +51,8 @@ namespace nova_path_planner
 class NovaPathPlanner : public controller_interface::ControllerInterface
 {
 public:
-  using ArmPlanPath = nova_interfaces::action::ArmPlanPath;
-  using GoalHandleArmPlanPath = rclcpp_action::ServerGoalHandle<ArmPlanPath>;
+  using ArmPlanTaskPath = nova_interfaces::action::ArmPlanTaskPath;
+  using GoalHandleArmPlanTaskPath = rclcpp_action::ServerGoalHandle<ArmPlanTaskPath>;
   using Vector3d = Eigen::Vector3d;
 
   NovaPathPlanner();
@@ -123,14 +123,14 @@ protected:
 
   rclcpp_action::GoalResponse handle_action_goal(
     const rclcpp_action::GoalUUID & uuid,
-    std::shared_ptr<const ArmPlanPath::Goal> goal);
+    std::shared_ptr<const ArmPlanTaskPath::Goal> goal);
 
-  void handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle);
+  void handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle);
 
   rclcpp_action::CancelResponse handle_action_cancelled(
-    const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle);
+    const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle);
 
-  void execute_action(std::shared_ptr<GoalHandleArmPlanPath> goal_handle);
+  void execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle);
 
   bool try_get_pose_from_forward_kinematics(
     const std::vector<double> & joint_positions,
@@ -183,7 +183,7 @@ protected:
   std::shared_ptr<ParamListener> param_listener_{};
   Params params_;
 
-  rclcpp_action::Server<ArmPlanPath>::SharedPtr action_server_{};
+  rclcpp_action::Server<ArmPlanTaskPath>::SharedPtr action_server_{};
   realtime_tools::RealtimeBox<std::shared_ptr<const PlannedPath>> pending_path_ptr_{nullptr};
   std::shared_ptr<const PlannedPath> active_path_{};
   std::size_t active_path_index_{0};

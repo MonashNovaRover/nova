@@ -343,7 +343,7 @@ controller_interface::CallbackReturn NovaPathPlanner::on_activate(const rclcpp_l
     (void)joint.command.get().set_value(joint.state_pos.get().get_value());
   }
 
-  action_server_ = rclcpp_action::create_server<ArmPlanPath>(
+  action_server_ = rclcpp_action::create_server<ArmPlanTaskPath>(
     get_node(),
     params_.action_name,
     std::bind(&NovaPathPlanner::handle_action_goal, this, _1, _2),
@@ -477,7 +477,7 @@ void NovaPathPlanner::publish_target_pose_to_tf2(
 
 rclcpp_action::GoalResponse NovaPathPlanner::handle_action_goal(
   const rclcpp_action::GoalUUID & uuid,
-  std::shared_ptr<const ArmPlanPath::Goal>)
+  std::shared_ptr<const ArmPlanTaskPath::Goal>)
 {
   const auto logger = get_node()->get_logger();
   (void)uuid;
@@ -492,7 +492,7 @@ rclcpp_action::GoalResponse NovaPathPlanner::handle_action_goal(
   return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
 }
 
-void NovaPathPlanner::handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle)
+void NovaPathPlanner::handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle)
 {
   RCLCPP_INFO(get_node()->get_logger(), "Spinning up new thread to handle the action.");
   if (action_thread_ && action_thread_->joinable()) {
@@ -502,19 +502,19 @@ void NovaPathPlanner::handle_action_accepted(const std::shared_ptr<GoalHandleArm
 }
 
 rclcpp_action::CancelResponse NovaPathPlanner::handle_action_cancelled(
-  const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle)
+  const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle)
 {
   RCLCPP_INFO(get_node()->get_logger(), "Received request to cancel goal.");
   (void)goal_handle;
   return rclcpp_action::CancelResponse::ACCEPT;
 }
 
-void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanPath> goal_handle)
+void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle)
 {
   const auto logger = get_node()->get_logger();
   const auto goal = goal_handle->get_goal();
-  auto result = std::make_shared<ArmPlanPath::Result>();
-  auto feedback = std::make_shared<ArmPlanPath::Feedback>();
+  auto result = std::make_shared<ArmPlanTaskPath::Result>();
+  auto feedback = std::make_shared<ArmPlanTaskPath::Feedback>();
 
   get_state_pos_values_non_rt(action_joint_state_values_);
   std::vector<double> last_joint_pose = action_joint_state_values_;
