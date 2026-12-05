@@ -38,12 +38,12 @@ import threading
 # from arm_interfaces.action import PathTo
 from arm_interfaces.msg import SequencerFeedback
 from arm_interfaces.srv import KeyPosition, TypeSequence
-from nova_interfaces.action import ArmPlanPath, EndEffector
+from nova_interfaces.action import ArmPlanTaskPath, EndEffector
 
 TYPING_SEQUENCER_START = "/type_sequence/start"
 TYPING_SEQUENCER_STOP = "/type_sequence/stop"
 KEY_POSITION_SERVICE = "/arm/keyboard/pub_key_position"
-PATH_PLANNER_ACTION = '/arm/plan_path'
+PATH_PLANNER_ACTION = '/arm/plan_task_path'
 POKEY_THING_ACTION = "/arm/poke"
 SEQUENCER_TOPIC = "/arm/sequence"
 
@@ -87,7 +87,7 @@ class TypingSequencer(Node):
             self.get_logger().info(f'{KEY_POSITION_SERVICE} service not available, waiting again...')
 
         # Path planner action client
-        self.pplanner_client = ActionClient(self, ArmPlanPath, PATH_PLANNER_ACTION)
+        self.pplanner_client = ActionClient(self, ArmPlanTaskPath, PATH_PLANNER_ACTION)
         self.action_executor = MultiThreadedExecutor()
         self.action_executor.add_node(self)
 
@@ -175,7 +175,7 @@ class TypingSequencer(Node):
         return target_pose
 
     def call_path_planner(self, pose, speed):
-        goal_msg = ArmPlanPath.Goal()
+        goal_msg = ArmPlanTaskPath.Goal()
         goal_msg.pose = pose
         goal_msg.speed = speed
 

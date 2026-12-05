@@ -13,7 +13,7 @@ nova_path_planner:
 
   action_name: {
     type: string,
-    default_value: "/arm/plan_path",
+    default_value: "/arm/plan_task_path",
     description: "The name of the action to accept path planning requests from."
   }
 
