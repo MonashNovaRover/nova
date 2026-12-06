@@ -212,24 +212,30 @@ class IPCameraHardware(HardwareInterface):
     def stop_pan_tilt(self):
         """
         Sends a stop request to all pan and tilt movements.
+
+        Note that this also sets the value of the pan_tilt_velocity command interface to [0, 0].
         """
         if not self.media_profile_token:
             return
 
         self.logger.debug(f"Sending stop PT request")
         self.ptz.Stop(self.media_profile_token, PanTilt=True, Zoom=False)
-        self.last_pantilt_velo = []
+        self.last_pantilt_velo = [0, 0]
+        self.pantilt_velo_cmd.value = [0, 0]
 
     def stop_zoom(self):
         """
         Sends a stop request to all zoom movements.
+
+        Note that this also sets the value of the zoom_velocity command interface to 0.
         """
         if not self.media_profile_token:
             return
 
         self.logger.debug(f"Sending stop zoom request")
         self.ptz.Stop(self.media_profile_token, PanTilt=False, Zoom=True)
-        self.last_zoom_velo = -2
+        self.last_zoom_velo = 0
+        self.zoom_velo_cmd.value = 0
 
     def on_read(self, now: float, period: float):
         """
