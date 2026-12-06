@@ -164,9 +164,10 @@ class IPCameraHardware(HardwareInterface):
                 return False
 
             self.media_profile_token = profile.token # Needed for ptz calls
+            self.ptz = self.cam.ptz()
 
             # Verify PTZ capabilities
-            ptz_node = self.cam.ptz().GetNode(profile.PTZConfiguration.NodeToken)
+            ptz_node = self.ptz.GetNode(profile.PTZConfiguration.NodeToken)
             pan_tilt_supported: bool = True
 
             if not ptz_node.SupportedPTZSpaces.ContinuousPanTiltVelocitySpace:
@@ -196,7 +197,7 @@ class IPCameraHardware(HardwareInterface):
             return
 
         self.logger.debug(f"Sending stop PT request")
-        self.cam.ptz().Stop(self.media_profile_token, PanTilt=True, Zoom=False)
+        self.ptz.Stop(self.media_profile_token, PanTilt=True, Zoom=False)
         self.last_pantilt_velo = []
 
     def stop_zoom(self):
@@ -207,7 +208,7 @@ class IPCameraHardware(HardwareInterface):
             return
 
         self.logger.debug(f"Sending stop zoom request")
-        self.cam.ptz().Stop(self.media_profile_token, PanTilt=False, Zoom=True)
+        self.ptz.Stop(self.media_profile_token, PanTilt=False, Zoom=True)
         self.last_zoom_velo = -2
 
     def on_read(self, now: float, period: float):
@@ -235,7 +236,7 @@ class IPCameraHardware(HardwareInterface):
                 try:
                     self.logger.debug(f"Got PT velo: {self.pantilt_velo_cmd.value}, setting {clamped_pantilt_velo}")
 
-                    self.cam.ptz().ContinuousMove(self.media_profile_token, {
+                    self.ptz.ContinuousMove(self.media_profile_token, {
                         'PanTilt': {
                             'x': clamped_pantilt_velo[0],
                             'y': clamped_pantilt_velo[1],
@@ -256,7 +257,7 @@ class IPCameraHardware(HardwareInterface):
                 try:
                     self.logger.debug(f"Got Zoom velo: {self.zoom_velo_cmd.value}, setting {clamped_zoom_velo}")
 
-                    self.cam.ptz().ContinuousMove(self.media_profile_token, {
+                    self.ptz.ContinuousMove(self.media_profile_token, {
                         'Zoom': {
                             'x': clamped_zoom_velo,
                             'space': "http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace"
