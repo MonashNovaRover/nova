@@ -25,11 +25,15 @@ EVENTS:
 COMMAND INTERFACES:
   - <name>/pan_tilt_velocity [x (-1 to 1), y (-1 to 1)]
   - <name>/zoom_velocity (-1 to 1)
+
+  The velocities are clamped within the hardware interface,
+  so you can pass values in directly without clamping
+  beforehand.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 PACKAGE: 	python_control2
 AUTHOR(S):	Tharuke Jayasinghe
 CREATION:	24/11/2026
-EDITED:		29/11/2026
+EDITED:		06/12/2026
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 TODO:
  - https://www.onvif.org/onvif/specs/srv/ptz/ONVIF-PTZ-Service-Spec.pdf
@@ -90,13 +94,16 @@ class IPCameraHardware(HardwareInterface):
 
     def __init__(self, contexts: Contexts, ip: str, port: int, username: str, password: str, req_timeout=10):
         """
-        TODO: Docstring
-        :param contexts:
-        :param ip:
-        :param port:
-        :param username:
-        :param password:
-        :param req_timeout:
+        Constructor, deferred until the control manager has been spun.
+
+        If you override this method, and want to add your own arguments, just make sure contexts is the FIRST arg
+
+        :param contexts: A collection of dependency injection class instances you can index by class type.
+        :param ip: IP of the camera.
+        :param port: Port of the camera.
+        :param username: Username for camera authentication.
+        :param password: Password for camera authentication.
+        :param req_timeout: Request timeout for **each** ONVIF command (in seconds). Default: 10 seconds
         """
         super().__init__(contexts)
 
@@ -177,7 +184,7 @@ class IPCameraHardware(HardwareInterface):
                 self.logger.error(f"Cannot use PTZ: profile '{profile.Name}' used does not have a PTZ configuration.")
                 return False
 
-            self.media_profile_token = profile.token # Needed for ptz calls
+            self.media_profile_token = profile.token  # Needed for ptz calls
             self.ptz = self.cam.ptz()
 
             # Verify PTZ capabilities
@@ -197,7 +204,6 @@ class IPCameraHardware(HardwareInterface):
                 if not pan_tilt_supported:
                     self.logger.error(f"Cannot use PTZ: IP camera '{self.name}' does not support continuous pan, tilt and zoom.")
                     return False
-
             return True
         except ONVIFOperationException as e:
             self.logger.error(str(e))
@@ -261,7 +267,7 @@ class IPCameraHardware(HardwareInterface):
                     self.last_pantilt_velo = clamped_pantilt_velo
                 except ONVIFOperationException as e:
                     self.logger.error(f"Setting PT velocity to {clamped_pantilt_velo} failed: {e}")
-                    self.last_pantilt_velo = [] # Trigger a retry
+                    self.last_pantilt_velo = []  # Trigger a retry
 
         # Handle zoom
         if self.zoom_velo_cmd:
@@ -281,5 +287,5 @@ class IPCameraHardware(HardwareInterface):
                     self.last_zoom_velo = clamped_zoom_velo
                 except ONVIFOperationException as e:
                     self.logger.error(f"Setting zoom velocity to {clamped_zoom_velo} failed: {e}")
-                    self.last_zoom_velo = -2 # Trigger a retry
+                    self.last_zoom_velo = -2  # Trigger a retry
 
