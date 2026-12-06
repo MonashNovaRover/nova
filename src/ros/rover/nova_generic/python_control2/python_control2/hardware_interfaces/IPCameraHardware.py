@@ -47,10 +47,11 @@ TODO:
 from typing import Optional
 
 from onvif.client import ONVIFClient
+from onvif.services import PTZ
 from onvif.utils.exceptions import ONVIFOperationException
 from teleop_python_utils import EventCollection
 
-from ..controller_manager.Interface import InterfaceCollection
+from ..controller_manager.Interface import InterfaceCollection, Interface
 from .HardwareInterface import HardwareInterface
 from ..controller_manager.Contexts import Contexts
 
@@ -74,6 +75,19 @@ def clamp(values: list[float | int], min_bound: float | int, max_bound: float | 
 
 
 class IPCameraHardware(HardwareInterface):
+    ip: str
+    port: int
+    username: str
+    password: str
+    req_timeout: int
+
+    pantilt_velo_cmd: Interface
+    zoom_velo_cmd: Interface
+
+    cam: ONVIFClient
+    media_profile_token: str
+    ptz: PTZ
+
     def __init__(self, contexts: Contexts, ip: str, port: int, username: str, password: str, req_timeout=10):
         """
         TODO: Docstring
