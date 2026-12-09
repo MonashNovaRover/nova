@@ -97,6 +97,7 @@
       teleop-modular-node
       teleop-modular-python-utils
       livox-ros-driver2
+      fast-livox-ros-driver
       rmw-cyclonedds-cpp
       rqt-controller-manager
       unbag

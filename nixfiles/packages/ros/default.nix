@@ -5,6 +5,7 @@
   direct-visual-lidar-calibration = callPackage ./direct-visual-lidar-calibration { };
   fast-calib = callPackage ./fast-calib { };
   fast-livo2 = callPackage ./fast-livo2 { };
+  fast-livox-ros-driver = callPackage ./fast-livox-ros-driver { };
   ground-segmentation = callPackage ./ground-segmentation { };
   ground-segmentation-ros2 = callPackage ./ground-segmentation-ros2 { };
   gst-bridge = callPackage ./gst-bridge { };
