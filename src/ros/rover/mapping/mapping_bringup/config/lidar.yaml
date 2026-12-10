@@ -1,0 +1,11 @@
+livox_lidar_publisher:
+  ros__parameters:
+    xfer_format: 0          # 0-Pointcloud2, 1-Customized pointcloud
+    multi_topic: 0          # 0-All LiDARs share topic, 1-One topic per LiDAR
+    data_src: 0             # 0-LiDAR
+    publish_freq: 10.0      # Publishing frequency (Hz)
+    output_data_type: 0
+    frame_id: "livox_frame"
+    lvx_file_path: "/home/livox/livox_test.lvx"
+    user_config_path: "/home/nova/nova/src/ros/rover/mapping/mapping_bringup/config/MID360_config.json"
+    cmdline_input_bd_code: "livox0000000001"
