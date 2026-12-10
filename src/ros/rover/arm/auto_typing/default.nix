@@ -7,7 +7,6 @@
 , sensor-msgs
 , python3Packages
 , nova-arm-interfaces
-, nova-interfaces
 , tf2-ros
 , tf2-geometry-msgs
 , opencv4
@@ -38,7 +37,6 @@ buildRosPackage {
     tf2-ros
     tf2-geometry-msgs
     nova-arm-interfaces
-    nova-interfaces
     opencv4
     jcan
     aruco-opencv-msgs

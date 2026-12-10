@@ -28,17 +28,15 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from tf2_ros import Buffer, TransformListener, TransformBroadcaster, TransformStamped
 from std_srvs.srv import Trigger
-from geometry_msgs.msg import Transform, Pose
-#from nova_interfaces.action import EndEffector
+from geometry_msgs.msg import Pose
 
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 import threading
 
-# from arm_interfaces.action import PathTo
 from arm_interfaces.msg import SequencerFeedback
 from arm_interfaces.srv import KeyPosition, TypeSequence
-from nova_interfaces.action import ArmPlanTaskPath, EndEffector
+from arm_interfaces.action import ArmPlanTaskPath, EndEffector
 
 TYPING_SEQUENCER_START = "/type_sequence/start"
 TYPING_SEQUENCER_STOP = "/type_sequence/stop"

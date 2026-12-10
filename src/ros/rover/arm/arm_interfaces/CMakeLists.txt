@@ -24,6 +24,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/StringTrigger.srv"
   "srv/KeyPosition.srv"
   "srv/TypeSequence.srv"
+
+  "action/ArmPlanTaskPath.action"
+  "action/EndEffector.action"
   
   DEPENDENCIES std_msgs geometry_msgs
 )

@@ -39,7 +39,7 @@ EDITED:   21/04/2026
 #include "arm_kinematics/inverse/inverse_kinematics_plugin.hpp"
 #include "arm_kinematics/plugin_loader.hpp"
 #include "arm_kinematics/utilities/aliases.hpp"
-#include "nova_interfaces/action/arm_plan_task_path.hpp"
+#include "arm_interfaces/action/arm_plan_task_path.hpp"
 #include "visibility_control.h"
 
 // To test in development, run from the root nova_path_planner dir:
@@ -51,7 +51,7 @@ namespace nova_path_planner
 class NovaPathPlanner : public controller_interface::ControllerInterface
 {
 public:
-  using ArmPlanTaskPath = nova_interfaces::action::ArmPlanTaskPath;
+  using ArmPlanTaskPath = arm_interfaces::action::ArmPlanTaskPath;
   using GoalHandleArmPlanTaskPath = rclcpp_action::ServerGoalHandle<ArmPlanTaskPath>;
   using Vector3d = Eigen::Vector3d;
 
