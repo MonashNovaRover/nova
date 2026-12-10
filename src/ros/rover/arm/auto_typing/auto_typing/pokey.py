@@ -24,7 +24,7 @@ import time
 from python_control2 import PythonControl, Controller, Contexts, Interface
 from python_control2.hardware_interfaces import QCMDHardware
 
-from nova_interfaces.action import EndEffector
+from arm_interfaces.action import EndEffector
 
 EE_CAN_ID = 0x0C1
 

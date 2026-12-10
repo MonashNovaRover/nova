@@ -34,8 +34,6 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/RGBInput.srv"
 
   # Action definitions
-  "action/ArmPlanTaskPath.action"
-  "action/EndEffector.action"
   "action/URCThroughPoses.action"
 
   DEPENDENCIES std_msgs geometry_msgs nav_msgs action_msgs sensor_msgs
