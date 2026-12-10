@@ -24,7 +24,7 @@ from os.path import expanduser
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, GroupAction, RegisterEventHandler
 from launch.event_handlers import OnProcessExit
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, IfElseSubstitution, AndSubstitution, NotSubstitution, EnvironmentVariable
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, IfElseSubstitution, EnvironmentVariable
 from launch.conditions import IfCondition, UnlessCondition
 from launch.logging import get_logger
 from launch_ros.actions import Node, SetParameter
@@ -103,6 +103,50 @@ def rewrite_lidar_config_host_ip(config_path, host_ip, logger):
         logger.info(f"{Colour.YELLOW}Using LiDAR host IP {host_ip} via {tmp.name}{Colour.END}")
         return tmp.name
 
+def make_fast_lidar_config(config_path, host_ip, logger):
+    """Convert Nova's driver2 JSON into the format Fast Livox expects."""
+    with open(config_path, 'r') as f:
+        original = json.load(f)
+
+    mid360 = original['MID360']
+    existing_host = mid360['host_net_info']
+    lidar_devices = original['lidar_configs']
+
+    if not isinstance(existing_host, dict) or len(lidar_devices) != 1:
+        raise ValueError(
+            'Expected one MID-360 and the legacy Nova host_net_info format'
+        )
+
+    lidar_ip = lidar_devices[0]['ip']
+    port_keys = (
+        'cmd_data_port', 'push_msg_port', 'point_data_port',
+        'imu_data_port', 'log_data_port'
+    )
+
+    new_host = {'host_ip': host_ip, 'lidar_ip': [lidar_ip]}
+    new_host.update({key: existing_host[key] for key in port_keys})
+
+    fast_config = {
+        'lidar_summary_info': original['lidar_summary_info'],
+        'MID360': {
+            'lidar_net_info': mid360['lidar_net_info'],
+            'host_net_info': [new_host],
+        },
+    }
+
+    with tempfile.NamedTemporaryFile(
+        mode='w',
+        prefix='fast_lidar_config_',
+        suffix='.json',
+        delete=False,
+    ) as tmp:
+        json.dump(fast_config, tmp, indent=2)
+        tmp.flush()
+        logger.info(
+            f"Fast Livox: host {host_ip}, lidar {lidar_ip}, config {tmp.name}"
+        )
+        return tmp.name
+
 def launch_setup(context, *args, **kwargs):
     # package directories
     local = LaunchConfiguration('local')
@@ -115,7 +159,12 @@ def launch_setup(context, *args, **kwargs):
     comp = LaunchConfiguration('comp').perform(context).lower()
 
     lidar_only = LaunchConfiguration('lidar_only').perform(context).lower() == 'true'
-    driver = LaunchConfiguration('driver')
+    driver_enabled = LaunchConfiguration('driver').perform(context).lower() == 'true'
+    driver_type = LaunchConfiguration('driver_type').perform(context).lower()
+
+    if driver_type not in ('original', 'fast'):
+        raise ValueError('driver_type must be original or fast')
+
     lidar_config = LaunchConfiguration('lidar_config').perform(context)
     lidar_host_ip = LaunchConfiguration('lidar_host_ip').perform(context)
     lidar_params = LaunchConfiguration('lidar_params')
@@ -148,7 +197,7 @@ def launch_setup(context, *args, **kwargs):
         ground_seg_params = LaunchConfiguration('ground_seg_params')
 
     if lidar_only:
-        driver = 'True'
+        driver_enabled = True
         fastlivo2 = 'False'
         tfs = 'False'
         ground_seg = 'False'
@@ -201,16 +250,43 @@ def launch_setup(context, *args, **kwargs):
         parameters=[{'topics': wait_topics}],
     )
 
+    driver_nodes = []
+
+    if driver_enabled and sim.perform(context).lower() != 'true':
+        if driver_type == 'original':
+            driver_nodes.append(Node(
+                package='livox_ros_driver2',
+                executable='livox_ros_driver2_node',
+                name='livox_lidar_publisher',
+                output='screen',
+                parameters=[
+                    lidar_params,
+                    {
+                        'user_config_path': rewrite_lidar_config_host_ip(
+                            lidar_config, lidar_host_ip, logger
+                        )
+                    },
+                ],
+            ))
+        else:
+            driver_nodes.append(Node(
+                package='fast_livox_ros_driver',
+                executable='fast_livox_ros_driver_node_main',
+                name='fast_livox_ros_driver',
+                output='screen',
+                parameters=[{
+                    'config_file_path': make_fast_lidar_config(
+                        lidar_config, lidar_host_ip, logger
+                    ),
+                    'frame_id': 'livox_frame',
+                    'pointcloud_topic': '/livox/lidar',
+                    'imu_topic': '/livox/imu',
+                }],
+            ))
+
     return [
         SetParameter(name='use_sim_time', value=sim),
-        Node(
-            condition=IfCondition(AndSubstitution(driver, NotSubstitution(sim))),
-            package='livox_ros_driver2',
-            executable='livox_ros_driver2_node',
-            name='livox_lidar_publisher',
-            output='screen',
-            parameters=[lidar_params, {'user_config_path': rewrite_lidar_config_host_ip(lidar_config, lidar_host_ip, logger)}],
-        ),
+        *driver_nodes,
         Node(
             # Remove points that intersect with the rover
             condition=IfCondition(mask),
@@ -370,12 +446,17 @@ def generate_launch_description():
         DeclareLaunchArgument(
             name='lidar_only',
             default_value='False',
-            description='Only launch livox_ros_driver2 and masking node?',
+            description='Only launch the selected LiDAR driver and masking node?',
         ),
         DeclareLaunchArgument(
             name='driver',
             default_value='True',
-            description='Launch livox_ros_driver2?',
+            description='Launch the selected physical LiDAR driver?',
+        ),
+        DeclareLaunchArgument(
+            name='driver_type',
+            default_value='original',
+            description='LiDAR driver: original or fast',
         ),
         DeclareLaunchArgument(
             name='mask',
