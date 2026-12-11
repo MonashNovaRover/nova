@@ -5,6 +5,7 @@
 , std-msgs
 , geometry-msgs
 , action-msgs
+, sensor-msgs
 }:
 
 buildRosPackage {
@@ -18,5 +19,5 @@ buildRosPackage {
   };
 
   nativeBuildInputs = [ ament-cmake rosidl-default-generators ];
-  propagatedBuildInputs = [ std-msgs geometry-msgs action-msgs ];
+  propagatedBuildInputs = [ std-msgs geometry-msgs action-msgs sensor-msgs ];
 }
