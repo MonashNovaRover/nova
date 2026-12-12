@@ -40,6 +40,7 @@ EDITED:   21/04/2026
 #include "arm_kinematics/plugin_loader.hpp"
 #include "arm_kinematics/utilities/aliases.hpp"
 #include "arm_interfaces/action/arm_plan_task_path.hpp"
+#include "arm_interfaces/action/arm_plan_joint_path.hpp"
 #include "visibility_control.h"
 
 // To test in development, run from the root nova_path_planner dir:
@@ -52,7 +53,9 @@ class NovaPathPlanner : public controller_interface::ControllerInterface
 {
 public:
   using ArmPlanTaskPath = arm_interfaces::action::ArmPlanTaskPath;
+  using ArmPlanJointPath = arm_interfaces::action::ArmPlanJointPath;
   using GoalHandleArmPlanTaskPath = rclcpp_action::ServerGoalHandle<ArmPlanTaskPath>;
+  using GoalHandleArmPlanJointPath = rclcpp_action::ServerGoalHandle<ArmPlanJointPath>;
   using Vector3d = Eigen::Vector3d;
 
   NovaPathPlanner();
@@ -121,16 +124,44 @@ protected:
 
   void halt();
 
+  template<typename ActionT>
   rclcpp_action::GoalResponse handle_action_goal(
-    const rclcpp_action::GoalUUID & uuid,
-    std::shared_ptr<const ArmPlanTaskPath::Goal> goal);
+    const rclcpp_action::GoalUUID &,
+    std::shared_ptr<const typename ActionT::Goal>)
+  {
+    const auto logger = get_node()->get_logger();
 
-  void handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle);
+    bool expected = false;
+    if (!is_path_being_executed_.compare_exchange_strong(expected, true)) {
+      RCLCPP_ERROR(logger, "Goal rejected because a path is already being executed.");
+      return rclcpp_action::GoalResponse::REJECT;
+    }
 
-  rclcpp_action::CancelResponse handle_action_cancelled(
-    const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle);
+    RCLCPP_INFO(logger, "Received and accepted goal request.");
+    return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+  }
+
+  template<typename ActionT>
+  void handle_action_accepted(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<ActionT>> & goal_handle)
+  {
+    RCLCPP_INFO(get_node()->get_logger(), "Spinning up new thread to handle the action.");
+    if (action_thread_ && action_thread_->joinable()) {
+      action_thread_->join();
+    }
+    action_thread_.emplace([this, goal_handle] { execute_action(goal_handle); });
+  }
+
+  template<typename ActionT>
+  rclcpp_action::CancelResponse handle_action_cancel(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<ActionT>> &)
+  {
+    RCLCPP_INFO(get_node()->get_logger(), "Received request to cancel goal.");
+    return rclcpp_action::CancelResponse::ACCEPT;
+  }
 
   void execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle);
+  void execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle);
 
   bool try_get_pose_from_forward_kinematics(
     const std::vector<double> & joint_positions,
@@ -183,7 +214,8 @@ protected:
   std::shared_ptr<ParamListener> param_listener_{};
   Params params_;
 
-  rclcpp_action::Server<ArmPlanTaskPath>::SharedPtr action_server_{};
+  rclcpp_action::Server<ArmPlanTaskPath>::SharedPtr task_server_{};
+  rclcpp_action::Server<ArmPlanJointPath>::SharedPtr joint_server_{};
   realtime_tools::RealtimeBox<std::shared_ptr<const PlannedPath>> pending_path_ptr_{nullptr};
   std::shared_ptr<const PlannedPath> active_path_{};
   std::size_t active_path_index_{0};

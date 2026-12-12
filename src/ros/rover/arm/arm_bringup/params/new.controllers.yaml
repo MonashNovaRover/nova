@@ -302,7 +302,8 @@ arm:
         - j4
         - j5
         - j6
-      action_name: "/arm/plan_task_path"
+      task_action_name: "/arm/plan_task_path"
+      joint_action_name: "/arm/plan_joint_path"
       base_link_name: "arm_kinematics_origin"
       ee_link_name: "endeffector_kinematics"
       kinematics_output_target_frame: "arm_path_planner_target"
