@@ -113,7 +113,7 @@ controller_interface::return_type NovaPathPlanner::update(
   }
 
   if (!active_path_ || active_path_->points.empty()) {
-    RCLCPP_INFO_THROTTLE(logger, *get_node()->get_clock(), 2000, "Executor has no points to send.");
+    RCLCPP_DEBUG_THROTTLE(logger, *get_node()->get_clock(), 2000, "Executor has no points to send.");
     return controller_interface::return_type::OK;
   }
 
@@ -176,8 +176,12 @@ controller_interface::CallbackReturn NovaPathPlanner::on_configure(const rclcpp_
     RCLCPP_ERROR(logger, "kinematics_output_target_frame parameter is empty.");
     return controller_interface::CallbackReturn::ERROR;
   }
-  if (params_.action_name.empty()) {
-    RCLCPP_ERROR(logger, "action_name parameter is empty.");
+  if (params_.task_action_name.empty()) {
+    RCLCPP_ERROR(logger, "task_action_name parameter is empty.");
+    return controller_interface::CallbackReturn::ERROR;
+  }
+  if (params_.joint_action_name.empty()) {
+    RCLCPP_ERROR(logger, "joint_action_name parameter is empty.");
     return controller_interface::CallbackReturn::ERROR;
   }
   if (params_.self_intersection_max_step_size <= 0.0) {
@@ -343,16 +347,23 @@ controller_interface::CallbackReturn NovaPathPlanner::on_activate(const rclcpp_l
     (void)joint.command.get().set_value(joint.state_pos.get().get_value());
   }
 
-  action_server_ = rclcpp_action::create_server<ArmPlanTaskPath>(
+  task_server_ = rclcpp_action::create_server<ArmPlanTaskPath>(
     get_node(),
-    params_.action_name,
-    std::bind(&NovaPathPlanner::handle_action_goal, this, _1, _2),
-    std::bind(&NovaPathPlanner::handle_action_cancelled, this, _1),
-    std::bind(&NovaPathPlanner::handle_action_accepted, this, _1));
+    params_.task_action_name,
+    std::bind(&NovaPathPlanner::handle_action_goal<ArmPlanTaskPath>, this, _1, _2),
+    std::bind(&NovaPathPlanner::handle_action_cancel<ArmPlanTaskPath>, this, _1),
+    std::bind(&NovaPathPlanner::handle_action_accepted<ArmPlanTaskPath>, this, _1));
 
   if (has_target_pose_) {
     publish_target_pose_to_tf2(get_node()->get_clock()->now(), target_pose_);
   }
+
+  joint_server_ = rclcpp_action::create_server<ArmPlanJointPath>(
+    get_node(),
+    params_.joint_action_name,
+    std::bind(&NovaPathPlanner::handle_action_goal<ArmPlanJointPath>, this, _1, _2),
+    std::bind(&NovaPathPlanner::handle_action_cancel<ArmPlanJointPath>, this, _1),
+    std::bind(&NovaPathPlanner::handle_action_accepted<ArmPlanJointPath>, this, _1));
 
   RCLCPP_INFO(logger, "Path planner action server created.");
   return controller_interface::CallbackReturn::SUCCESS;
@@ -373,7 +384,8 @@ controller_interface::CallbackReturn NovaPathPlanner::on_deactivate(const rclcpp
     action_thread_->join();
   }
 
-  action_server_.reset();
+  task_server_.reset();
+  joint_server_.reset();
   pending_path_ptr_.set(nullptr);
   active_path_.reset();
   active_path_index_ = 0;
@@ -407,7 +419,8 @@ bool NovaPathPlanner::reset()
   RCLCPP_INFO(get_node()->get_logger(), "Resetting path planner state.");
 
   is_halted = false;
-  action_server_.reset();
+  task_server_.reset();
+  joint_server_.reset();
   pending_path_ptr_.set(nullptr);
   active_path_.reset();
   active_path_index_ = 0;
@@ -475,40 +488,6 @@ void NovaPathPlanner::publish_target_pose_to_tf2(
   target_pose_tf_broadcaster_->sendTransform(transform_stamped);
 }
 
-rclcpp_action::GoalResponse NovaPathPlanner::handle_action_goal(
-  const rclcpp_action::GoalUUID & uuid,
-  std::shared_ptr<const ArmPlanTaskPath::Goal>)
-{
-  const auto logger = get_node()->get_logger();
-  (void)uuid;
-
-  bool expected = false;
-  if (!is_path_being_executed_.compare_exchange_strong(expected, true)) {
-    RCLCPP_ERROR(logger, "Goal rejected because a path is already being executed.");
-    return rclcpp_action::GoalResponse::REJECT;
-  }
-
-  RCLCPP_INFO(logger, "Received and accepted goal request.");
-  return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
-}
-
-void NovaPathPlanner::handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle)
-{
-  RCLCPP_INFO(get_node()->get_logger(), "Spinning up new thread to handle the action.");
-  if (action_thread_ && action_thread_->joinable()) {
-    action_thread_->join();
-  }
-  action_thread_.emplace(&NovaPathPlanner::execute_action, this, goal_handle);
-}
-
-rclcpp_action::CancelResponse NovaPathPlanner::handle_action_cancelled(
-  const std::shared_ptr<GoalHandleArmPlanTaskPath> & goal_handle)
-{
-  RCLCPP_INFO(get_node()->get_logger(), "Received request to cancel goal.");
-  (void)goal_handle;
-  return rclcpp_action::CancelResponse::ACCEPT;
-}
-
 void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle)
 {
   const auto logger = get_node()->get_logger();
@@ -573,6 +552,64 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> 
   result->success = true;
   goal_handle->succeed(result);
   RCLCPP_INFO(logger, "Goal succeeded.");
+}
+
+void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle)
+{
+  const auto logger = get_node()->get_logger();
+  const auto goal = goal_handle->get_goal();
+  auto result = std::make_shared<ArmPlanJointPath::Result>();
+
+  if (!(goal->velocity_scale > 0.0 && goal->velocity_scale <= 1.0)) {
+    const std::string error_msg = "Goal rejected internally because velocity_scale must "
+      "be between 0 and 1, got " + std::to_string(goal->velocity_scale);
+    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
+    clear_path_execution();
+    result->success = false;
+    result->message = error_msg;
+    goal_handle->abort(result);
+    return;
+  }
+
+  if (!vector_is_finite(goal->joints.position)) {
+    const std::string error_msg = "Goal rejected internally because joint_positions contains NaN or Inf.";
+    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
+    clear_path_execution();
+    result->success = false;
+    result->message = error_msg;
+    goal_handle->abort(result);
+    return;
+  }
+
+  if (goal->joints.position.size() != params_.joint_names.size()) {
+    const std::string error_msg = "Goal rejected internally because joint_positions size "
+      "must be " + std::to_string(params_.joint_names.size()) + ", got "
+       + std::to_string(goal->joints.position.size());
+    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
+    clear_path_execution();
+    result->success = false;
+    result->message = error_msg;
+    goal_handle->abort(result);
+    return;
+  }
+
+  if (goal->joints.name != params_.joint_names) {
+    const std::string error_msg = "Goal rejected internally because joint_names does not match "
+      "the configured joint names.";
+    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
+    clear_path_execution();
+    result->success = false;
+    result->message = error_msg;
+    goal_handle->abort(result);
+    return;
+  }
+  
+  clear_path_execution();
+  const std::string success_msg = "Goal succeeded.";
+  result->success = true;
+  result->message = success_msg;
+  goal_handle->succeed(result);
+  RCLCPP_INFO(logger, "%s", success_msg.c_str());
 }
 
 bool NovaPathPlanner::try_get_pose_from_forward_kinematics(

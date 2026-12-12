@@ -11,10 +11,16 @@ nova_path_planner:
     interfaces."
   }
 
-  action_name: {
+  task_action_name: {
     type: string,
     default_value: "/arm/plan_task_path",
-    description: "The name of the action to accept path planning requests from."
+    description: "The name of the action to accept task space path planning requests from."
+  }
+
+  joint_action_name: {
+    type: string,
+    default_value: "/arm/plan_joint_path",
+    description: "The name of the action to accept joint space path planning requests from."
   }
 
   base_link_name: {
