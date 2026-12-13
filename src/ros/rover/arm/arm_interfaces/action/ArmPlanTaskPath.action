@@ -5,6 +5,7 @@ float64 speed
 ---
 # Result
 bool success
+string message
 ---
 # Feedback
 bool traversing_path

@@ -495,22 +495,19 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> 
   auto result = std::make_shared<ArmPlanTaskPath::Result>();
   auto feedback = std::make_shared<ArmPlanTaskPath::Feedback>();
 
+  std::optional<std::string> goal_validation_error = validate_goal(*goal);
+  if (goal_validation_error) {
+    abort_goal(goal_handle, result, *goal_validation_error);
+    return;
+  }
+
   get_state_pos_values_non_rt(action_joint_state_values_);
   std::vector<double> last_joint_pose = action_joint_state_values_;
 
   Eigen::Isometry3d start = Eigen::Isometry3d::Identity();
   if (!try_get_pose_from_forward_kinematics(last_joint_pose, start)) {
-    clear_path_execution();
-    result->success = false;
-    goal_handle->succeed(result);
-    return;
-  }
-
-  if (!(goal->speed > 0.0)) {
-    RCLCPP_ERROR(logger, "Goal rejected internally because speed must be > 0.");
-    clear_path_execution();
-    result->success = false;
-    goal_handle->succeed(result);
+    abort_goal(goal_handle, result,
+      "Goal aborted internally because forward kinematics failed for the current joint state.");
     return;
   }
 
@@ -522,9 +519,7 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> 
   goal_handle->publish_feedback(feedback);
 
   if (!generate_path(start, end, last_joint_pose, goal->speed)) {
-    clear_path_execution();
-    result->success = false;
-    goal_handle->succeed(result);
+    abort_goal(goal_handle, result, "Goal aborted internally because path generation failed.");
     return;
   }
 
@@ -532,26 +527,14 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> 
   feedback->path_generation_progress = 1.0;
   goal_handle->publish_feedback(feedback);
 
-  while (is_path_being_executed_.load(std::memory_order_acquire)) {
-    if (goal_handle->is_canceling()) {
-      clear_path_execution();
-      goal_handle->canceled(result);
-      RCLCPP_INFO(logger, "Goal canceled.");
-      return;
-    }
-
-    if (!rclcpp::ok()) {
-      clear_path_execution();
-      return;
-    }
-
-    std::this_thread::yield();
+  if (!wait_for_path_execution(goal_handle, result)) {
+    return;
   }
 
-  clear_path_execution();
   result->success = true;
+  result->message = "Goal succeeded.";
   goal_handle->succeed(result);
-  RCLCPP_INFO(logger, "Goal succeeded.");
+  RCLCPP_INFO(logger, "%s", result->message.c_str());
 }
 
 void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle)
@@ -559,57 +542,22 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath>
   const auto logger = get_node()->get_logger();
   const auto goal = goal_handle->get_goal();
   auto result = std::make_shared<ArmPlanJointPath::Result>();
+  std::optional<std::string> goal_validation_error = validate_goal(*goal);
 
-  if (!(goal->velocity_scale > 0.0 && goal->velocity_scale <= 1.0)) {
-    const std::string error_msg = "Goal rejected internally because velocity_scale must "
-      "be between 0 and 1, got " + std::to_string(goal->velocity_scale);
-    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
-    clear_path_execution();
-    result->success = false;
-    result->message = error_msg;
-    goal_handle->abort(result);
+  if (goal_validation_error) {
+    abort_goal(goal_handle, result, *goal_validation_error);
     return;
   }
 
-  if (!vector_is_finite(goal->joints.position)) {
-    const std::string error_msg = "Goal rejected internally because joint_positions contains NaN or Inf.";
-    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
-    clear_path_execution();
-    result->success = false;
-    result->message = error_msg;
-    goal_handle->abort(result);
-    return;
-  }
-
-  if (goal->joints.position.size() != params_.joint_names.size()) {
-    const std::string error_msg = "Goal rejected internally because joint_positions size "
-      "must be " + std::to_string(params_.joint_names.size()) + ", got "
-       + std::to_string(goal->joints.position.size());
-    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
-    clear_path_execution();
-    result->success = false;
-    result->message = error_msg;
-    goal_handle->abort(result);
-    return;
-  }
-
-  if (goal->joints.name != params_.joint_names) {
-    const std::string error_msg = "Goal rejected internally because joint_names does not match "
-      "the configured joint names.";
-    RCLCPP_ERROR(logger, "%s", error_msg.c_str());
-    clear_path_execution();
-    result->success = false;
-    result->message = error_msg;
-    goal_handle->abort(result);
-    return;
-  }
+  // if (!wait_for_path_execution(goal_handle, result)) {
+  //   return;
+  // }
   
   clear_path_execution();
-  const std::string success_msg = "Goal succeeded.";
   result->success = true;
-  result->message = success_msg;
+  result->message = "Goal succeeded.";
   goal_handle->succeed(result);
-  RCLCPP_INFO(logger, "%s", success_msg.c_str());
+  RCLCPP_INFO(logger, "%s", result->message.c_str());
 }
 
 bool NovaPathPlanner::try_get_pose_from_forward_kinematics(
@@ -647,14 +595,6 @@ bool NovaPathPlanner::generate_path(
   const double speed)
 {
   const auto logger = get_node()->get_logger();
-  if (!kinematics_ || !kinematics_->ik) {
-    RCLCPP_ERROR(logger, "Cannot generate a path before kinematics are configured.");
-    return false;
-  }
-  if (!(speed > 0.0)) {
-    RCLCPP_ERROR(logger, "generate_path() requires speed > 0.");
-    return false;
-  }
 
   const Eigen::Isometry3d & handle0 = start;
   const Eigen::Isometry3d handle1 = end;
@@ -743,6 +683,49 @@ void NovaPathPlanner::clear_path_execution()
     clear_path_requested_.store(false, std::memory_order_release);
     is_path_being_executed_.store(false, std::memory_order_release);
   }
+}
+
+std::optional<std::string> NovaPathPlanner::validate_goal(const ArmPlanTaskPath::Goal & goal)
+{
+  if (!(goal.speed > 0.0)) {
+    return "Goal rejected internally because speed must be > 0, got " + std::to_string(goal.speed);
+  }
+
+  const auto & position = goal.pose.position;
+  const auto & orientation = goal.pose.orientation;
+  if (!vector_is_finite({ 
+      position.x, position.y, position.z,
+      orientation.x, orientation.y, orientation.z, orientation.w
+  })) {
+    return "Goal rejected internally because pose contains NaN or Inf.";
+  }
+
+  return std::nullopt;
+}
+
+
+std::optional<std::string> NovaPathPlanner::validate_goal(const ArmPlanJointPath::Goal & goal)
+{
+  if (!(goal.velocity_scale > 0.0 && goal.velocity_scale <= 1.0)) {
+    return "Goal rejected internally because velocity_scale must be between 0 and 1, got " +
+      std::to_string(goal.velocity_scale);
+  }
+
+  if (!vector_is_finite(goal.joints.position)) {
+    return "Goal rejected internally because joint_positions contains NaN or Inf.";
+  }
+
+  if (goal.joints.position.size() != params_.joint_names.size()) {
+    return "Goal rejected internally because joint_positions size must be " +
+      std::to_string(params_.joint_names.size()) + ", got " +
+      std::to_string(goal.joints.position.size());
+  }
+
+  if (goal.joints.name != params_.joint_names) {
+    return "Goal rejected internally because joint_names does not match the configured joint names.";
+  }
+
+  return std::nullopt;
 }
 
 bool NovaPathPlanner::vector_is_finite(const std::vector<double> & values) const noexcept

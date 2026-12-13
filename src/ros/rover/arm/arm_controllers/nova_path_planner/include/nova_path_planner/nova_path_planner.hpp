@@ -160,6 +160,19 @@ protected:
     return rclcpp_action::CancelResponse::ACCEPT;
   }
 
+  template<typename GoalHandleT, typename ResultT>
+  void abort_goal(
+    const std::shared_ptr<GoalHandleT> & goal_handle,
+    const std::shared_ptr<ResultT> & result,
+    const std::string & message)
+  {
+    clear_path_execution();
+    result->success = false;
+    result->message = message;
+    goal_handle->abort(result);
+    RCLCPP_ERROR(get_node()->get_logger(), "%s", result->message.c_str());
+  }
+
   void execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle);
   void execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle);
 
@@ -173,7 +186,39 @@ protected:
     std::vector<double> & last_pushed_pose,
     double speed);
 
+  template<typename GoalHandleT, typename ResultT>
+  bool wait_for_path_execution(
+    const std::shared_ptr<GoalHandleT> & goal_handle,
+    const std::shared_ptr<ResultT> & result)
+  {
+    const auto logger = get_node()->get_logger();
+
+    while (is_path_being_executed_.load(std::memory_order_acquire)) {
+      if (goal_handle->is_canceling()) {
+        clear_path_execution();
+        result->success = false;
+        result->message = "Goal canceled.";
+        goal_handle->canceled(result);
+        RCLCPP_INFO(logger, "%s", result->message.c_str());
+        return false;
+      }
+
+      if (!rclcpp::ok()) {
+        clear_path_execution();
+        return false;
+      }
+
+      std::this_thread::yield();
+    }
+
+    clear_path_execution();
+    return true;
+  }
+
   void clear_path_execution();
+
+  std::optional<std::string> validate_goal(const ArmPlanJointPath::Goal & goal);
+  std::optional<std::string> validate_goal(const ArmPlanTaskPath::Goal & goal);
 
   [[nodiscard]] bool vector_is_finite(const std::vector<double> & values) const noexcept;
 
