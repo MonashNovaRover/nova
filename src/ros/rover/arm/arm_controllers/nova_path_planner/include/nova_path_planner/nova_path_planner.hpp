@@ -175,6 +175,11 @@ protected:
 
   void execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle);
   void execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle);
+  
+  double get_max_joint_time(
+    const std::vector<double> & start,
+    const std::vector<double> & end,
+    const double scale) const;
 
   bool try_get_pose_from_forward_kinematics(
     const std::vector<double> & joint_positions,
@@ -185,6 +190,11 @@ protected:
     const Eigen::Isometry3d & end,
     std::vector<double> & last_pushed_pose,
     double speed);
+
+  bool generate_path(
+    const std::vector<double> & start,
+    const std::vector<double> & end,
+    double velocity_scale);
 
   template<typename GoalHandleT, typename ResultT>
   bool wait_for_path_execution(
