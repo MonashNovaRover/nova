@@ -2,5 +2,4 @@
 bool stop_pan_tilt
 bool stop_zoom
 ---
-# Whether it was received by the camera
 bool success
