@@ -1,0 +1,6 @@
+# For stopping IP camera movement in panning and tilting, or zoom, or both.
+bool stop_pan_tilt
+bool stop_zoom
+---
+# Whether it was received by the camera
+bool success

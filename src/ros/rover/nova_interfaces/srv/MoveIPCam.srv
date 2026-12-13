@@ -1,0 +1,6 @@
+# For setting pan and tilt velocity
+# [x, y], where x pans and y tilts
+float32[2] velocity
+---
+# Whether it was received by the camera
+bool success

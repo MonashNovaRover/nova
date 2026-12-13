@@ -1,0 +1,5 @@
+# For setting zoom velocity
+float32 velocity
+---
+# Whether it was received by the camera
+bool success

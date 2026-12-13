@@ -30,8 +30,11 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/CartographerCommand.srv"
   "srv/GpsOffset.srv"
   "srv/LoadCellPoller.srv"
+  "srv/MoveIPCam.srv"
   "srv/RFIDCommand.srv"
   "srv/RGBInput.srv"
+  "srv/StopIPCam.srv"
+  "srv/ZoomIPCam.srv"
 
   # Action definitions
   "action/ArmPlanPath.action"
