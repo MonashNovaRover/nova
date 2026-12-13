@@ -50,8 +50,7 @@ def main():
                        ip="10.0.1.100",
                        port=80,
                        username="admin",
-                       password=password,
-                       req_timeout=2
+                       password=password
                        ) \
         .with_event_collection() \
         .spin()
