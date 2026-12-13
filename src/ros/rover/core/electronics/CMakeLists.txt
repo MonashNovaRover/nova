@@ -56,6 +56,7 @@ install(PROGRAMS
   electronics/gimbal_service.py
   electronics/radio_monitor.py
   electronics/battery_state.py
+  electronics/reolink.py
   electronics/tests/test_EMC.py
   electronics/tests/test_radio.py
   electronics/tests/test_wheels.py
