@@ -549,15 +549,38 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath>
     return;
   }
 
-  // if (!wait_for_path_execution(goal_handle, result)) {
-  //   return;
-  // }
+  get_state_pos_values_non_rt(action_joint_state_values_);
+  const std::vector<double> start = action_joint_state_values_;
+  const std::vector<double> end = goal->joints.position;
+
+  if (!generate_path(start, end, goal->velocity_scale)) {
+    abort_goal(goal_handle, result, "Goal aborted internally because path generation failed.");
+    return;
+  }
+
+  // feedback->traversing_path = true;
+  // feedback->path_generation_progress = 1.0;
+  // goal_handle->publish_feedback(feedback);
+
+  if (!wait_for_path_execution(goal_handle, result)) {
+    return;
+  }
   
   clear_path_execution();
   result->success = true;
   result->message = "Goal succeeded.";
   goal_handle->succeed(result);
   RCLCPP_INFO(logger, "%s", result->message.c_str());
+}
+
+double NovaPathPlanner::get_max_joint_time(const std::vector<double> & start, const std::vector<double> & end, const double scale) const
+{
+  assert(start.size() == end.size() && start.size() == params_.max_joint_velocities.size());
+  double max_time = 0.0;
+  for (std::size_t i = 0; i < start.size(); ++i) {
+    max_time = std::max(max_time, std::abs(end[i] - start[i]) / (scale * params_.max_joint_velocities[i]));
+  }
+  return max_time;
 }
 
 bool NovaPathPlanner::try_get_pose_from_forward_kinematics(
@@ -674,6 +697,69 @@ bool NovaPathPlanner::generate_path(
   RCLCPP_INFO(logger, "Finished generating the path.");
   return true;
 }
+
+bool NovaPathPlanner::generate_path(
+  const std::vector<double> & start,
+  const std::vector<double> & end,
+  const double velocity_scale)
+{
+  const auto logger = get_node()->get_logger();
+
+  const double execution_time = get_max_joint_time(start, end, velocity_scale);
+  const double frequency = static_cast<double>(get_update_rate());
+  const int pose_count = std::max(2, static_cast<int>(std::ceil(execution_time * frequency)) + 1);
+  const int pose_count_minus_one = pose_count - 1;
+
+  auto path = std::make_shared<PlannedPath>();
+  path->points.reserve(static_cast<std::size_t>(pose_count));
+
+  RCLCPP_INFO(
+    logger,
+    "Generating %d path points with execution time %.6fs.",
+    pose_count,
+    execution_time);
+
+  const auto collision_result = arm_kinematics::check_path_collision(
+    kinematics_->collision_manager,
+    start,
+    end,
+    params_.self_intersection_max_step_size);
+  if (!collision_result) {
+    RCLCPP_ERROR(
+      logger,
+      "Failed to check path collision: %s",
+      collision_result.error().format().c_str());
+    return false;
+  }
+  if (*collision_result) {
+    RCLCPP_ERROR(logger, "Path self-intersects.");
+    return false;
+  }
+
+  for (int i = 0; i < pose_count; ++i) {
+    const double t = static_cast<double>(i) / static_cast<double>(pose_count_minus_one);
+
+    std::vector<double> next_point(start.size());
+    for (std::size_t j = 0; j < start.size(); ++j) {
+      next_point[j] = (1.0 - t)*start[j] + t*end[j];
+    }
+
+    if (!vector_is_finite(next_point)) {
+      RCLCPP_ERROR(logger, "Somehow interpolated a NaN or Inf joint value at t=%f.", t);
+      return false;
+    }
+
+    path->points.push_back(next_point);
+
+    std::this_thread::yield();
+  }
+
+  remaining_path_points_.store(path->points.size(), std::memory_order_release);
+  pending_path_ptr_.set(std::move(path));
+  RCLCPP_INFO(logger, "Finished generating the path.");
+  return true;
+}
+
 
 void NovaPathPlanner::clear_path_execution()
 {
