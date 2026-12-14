@@ -217,6 +217,16 @@ controller_interface::CallbackReturn NovaPathPlanner::on_configure(const rclcpp_
     return controller_interface::CallbackReturn::ERROR;
   }
 
+  for (const auto & joint_name : params_.joint_names) {
+    const auto it = params_.joint_limits.joint_names_map.find(joint_name);
+    if (it == params_.joint_limits.joint_names_map.end()) {
+      RCLCPP_ERROR(logger, "Joint '%s' not found in joint_limits.", joint_name.c_str());
+      return controller_interface::CallbackReturn::ERROR;
+    }
+    RCLCPP_INFO(logger, "Joint '%s' max velocity: %f", joint_name.c_str(), it->second.max_velocity);
+    max_joint_velocities.push_back(it->second.max_velocity);
+}
+
   auto collision_config = arm_kinematics::read_collision_config(
     get_node()->get_node_parameters_interface());
   auto collision_result = arm_kinematics::make_collision_manager(
@@ -575,10 +585,10 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath>
 
 double NovaPathPlanner::get_max_joint_time(const std::vector<double> & start, const std::vector<double> & end, const double scale) const
 {
-  assert(start.size() == end.size() && start.size() == params_.max_joint_velocities.size());
+  assert(start.size() == end.size() && start.size() == max_joint_velocities.size());
   double max_time = 0.0;
   for (std::size_t i = 0; i < start.size(); ++i) {
-    max_time = std::max(max_time, std::abs(end[i] - start[i]) / (scale * params_.max_joint_velocities[i]));
+    max_time = std::max(max_time, std::abs(end[i] - start[i]) / (scale * max_joint_velocities[i]));
   }
   return max_time;
 }
@@ -738,10 +748,11 @@ bool NovaPathPlanner::generate_path(
 
   for (int i = 0; i < pose_count; ++i) {
     const double t = static_cast<double>(i) / static_cast<double>(pose_count_minus_one);
+    const double s = 3*t*t - 2*t*t*t;
 
     std::vector<double> next_point(start.size());
     for (std::size_t j = 0; j < start.size(); ++j) {
-      next_point[j] = (1.0 - t)*start[j] + t*end[j];
+      next_point[j] = (1.0 - s)*start[j] + s*end[j];
     }
 
     if (!vector_is_finite(next_point)) {

@@ -302,20 +302,19 @@ arm:
         - j4
         - j5
         - j6
-      # joint_limits:
-      #   j1:
-      #     max_velocity: 0.2
-      #   j2:
-      #     max_velocity: 0.2
-      #   j3:
-      #     max_velocity: 0.2
-      #   j4:
-      #     max_velocity: 0.2
-      #   j5:
-      #     max_velocity: 0.5
-      #   j6:
-      #     max_velocity: 0.5
-      max_joint_velocities: [0.2, 0.2, 0.2, 0.2, 0.5, 0.5]
+      joint_limits:
+        j1:
+          max_velocity: 0.2
+        j2:
+          max_velocity: 0.2
+        j3:
+          max_velocity: 0.2
+        j4:
+          max_velocity: 0.2
+        j5:
+          max_velocity: 0.5
+        j6:
+          max_velocity: 0.5
       task_action_name: "/arm/plan_task_path"
       joint_action_name: "/arm/plan_joint_path"
       base_link_name: "arm_kinematics_origin"
