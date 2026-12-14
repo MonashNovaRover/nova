@@ -23,6 +23,7 @@ from can_sleuth.devices import battery
 from can_sleuth.devices import battery_emulator
 from can_sleuth.devices import qcmd_tracer
 from can_sleuth.devices import qcmd_emulator
+from can_sleuth.devices import bb_science_tracer
 
 def assert_vcan(interface):
     if not os.path.isdir(f"/sys/devices/virtual/net/{interface}"):
@@ -108,20 +109,27 @@ def excavation_construction25_26(interface="can0", emulate=False):
     return devices
 
 def science25_26(interface="can1", emulate=False):
-    canId = 0x4FF
-    
-    def update_function(state:int) -> int:
-        """
-            Randomly generates current sensor data 
-        """
-        #generate random signed integer between 0x7FFF - 0x80000 (-32767, 32767)
-        return random.randint(-32767, 32767)
+    """The Space Resources (science) payload.
 
+    BB Science Board CAN IDs are as per section 5.2 of the ARCh 2026 CAN Bus Reference Sheet.
+    """
+    devices = [bb_science_tracer.BBScienceBoard("SR BB board", interface)]
 
-    assert_vcan(interface)
-    currentSensor = sensor_emulator.SensorEmulator("current sensor_emulator", canId, interface, "current", "amps", 0, update_function)
+    if emulate:
+        canId = 0x4FF
 
-    return [currentSensor]
+        def update_function(state:int) -> int:
+            """
+                Randomly generates current sensor data
+            """
+            #generate random signed integer between 0x7FFF - 0x80000 (-32767, 32767)
+            return random.randint(-32767, 32767)
+
+        assert_vcan(interface)
+        currentSensor = sensor_emulator.SensorEmulator("current sensor_emulator", canId, interface, "current", "amps", 0, update_function)
+        devices.append(currentSensor)
+
+    return devices
 
     
 

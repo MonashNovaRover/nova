@@ -1,0 +1,83 @@
+# BB Science Board tracer test frames
+#
+# Each line sends one CAN frame. The comment after it is what the
+# can_sleuth TUI should show. Values are from the ARCh 2026 CAN Bus
+# Reference Sheet, sections 5.2 and 5.3.
+#
+# Setup (once):
+#   sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up
+#
+# Terminal 1:
+#   ./main.py -i vcan0 science25_26
+#
+# Terminal 2, either run the whole file (pauses between steps):
+#   bash test_frames/bb_science.txt vcan0
+# or copy lines one at a time.
+
+BUS=${1:-vcan0}
+PAUSE=${2:-2}
+
+
+# --- Before anything is sent ---
+# SR BB board should show as DISCONNECTED (it has not sent telemetry yet)
+sleep $PAUSE
+
+
+# --- Positional servos (0x00 = 0 deg, 0xFF = 180 deg) ---
+cansend $BUS 0E0#7F     # gimbal tilt:   90 deg
+cansend $BUS 0E1#FF     # gimbal pan:    180 deg
+cansend $BUS 0EA#3F     # arm rotation:  44 deg
+cansend $BUS 0EB#00     # spare servo:   0 deg
+sleep $PAUSE
+
+
+# --- Continuous servos and DC motors (0x7F = +100%, 0x81 = -100%) ---
+cansend $BUS 0E2#7F     # chute:         +100% effort
+cansend $BUS 0E3#C1     # sweeper:       -50% effort
+cansend $BUS 0E6#00     # DC motor 1:    +0% effort
+cansend $BUS 0E7#80     # DC motor 2:    -101% effort   [WARN, 0x80 is out of range]
+sleep $PAUSE
+
+
+# --- Steppers (signed step count) ---
+cansend $BUS 0E4#0A     # arm height:    +10 steps
+cansend $BUS 0E5#F6     # stepper 2:     -10 steps
+sleep $PAUSE
+
+
+# --- Measurement requests (no payload) ---
+cansend $BUS 0E8#       # TOF/temp start: sent x1
+cansend $BUS 0E8#       # TOF/temp start: sent x2
+cansend $BUS 0E9#       # NIR request:    sent x1
+sleep $PAUSE
+
+
+# --- Thermistor + TOF telemetry: uint16 K, uint16 K, uint16 mm, uint8 error ---
+cansend $BUS 4E1#012A0175009600     # thermistor 1: 298 K (24.9 C)
+                                    # thermistor 2: 373 K (99.9 C)
+                                    # TOF distance: 150 mm
+                                    # TOF error:    none
+                                    # board now shows as CONNECTED
+sleep $PAUSE
+
+cansend $BUS 4E1#012A0175012C03     # TOF distance: 300 mm (checks values over 255)
+                                    # TOF error:    code 3   [WARN]
+sleep $PAUSE
+
+
+# --- NIR telemetry: uint32 PD1 diff, uint32 PD2 diff ---
+cansend $BUS 4E2#0001E24000000007   # NIR PD1: 123456
+                                    # NIR PD2: 7
+sleep $PAUSE
+
+
+# --- Bad frames (too short to decode) ---
+cansend $BUS 0E0#                   # gimbal tilt:  bad length   [ERROR]
+cansend $BUS 4E1#0102               # thermistors, TOF: bad length   [ERROR]
+cansend $BUS 4E2#01020304           # NIR PD1, PD2:     bad length   [ERROR]
+sleep $PAUSE
+
+
+# --- Timeout ---
+# No more telemetry is sent, so about 1 second from now the
+# SR BB board should go back to DISCONNECTED.

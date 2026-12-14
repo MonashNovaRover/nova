@@ -55,6 +55,7 @@ Devices
 - QCMD
 - LED Driver (not implemented)
 - Kiln (not implemented)
+- BB (Brick & Butter) Science Board (tracer only)
 - Misc Science stuff (not implemented)
 - Battery
 
@@ -65,7 +66,7 @@ Systems (payloads):
 - Scraper (not implemented)
 - Tile Placer (not implemented)
 - Excavation & Construction 25/26 (`ec25_26`)
-- Science 25/26 (not implmented)
+- Science 25/26 (`science25_26`, BB Science Board tracer only)
 
 ### QCMD
 
@@ -80,6 +81,17 @@ Both devices take a dictionary of motor control CAN ID: motor name, e.g.
   - The current limit is modelled as a cap on the effort (the real firmware limits current).
   - A motor stops if no command arrives for `COMMAND_TIMEOUT` (0.5 s). This is a placeholder
     until electrical confirms the firmware's real behaviour.
+
+### BB Science Board
+
+CAN IDs and data formats follow the ARCh 2026 CAN Bus Reference Sheet (sections 5.2 and 5.3).
+
+- Tracer (`devices/bb_science_tracer.py`): shows the last command sent to each output port
+  (servo angle, servo/DC motor effort, stepper steps), how many TOF/thermistor start and NIR
+  requests were sent, and the thermistor, TOF and NIR telemetry the board sends back.
+  - Ports default to the Space Resources board. Pass `portNames` to name the ports differently,
+    e.g. for the BB board in the core chassis that drives the mast.
+  - The board shows as disconnected until it sends telemetry, which only starts after `0x0E8`.
 
 Devices have several attributes that can be logged/displayed
 
