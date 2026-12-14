@@ -279,6 +279,7 @@ protected:
   std::atomic<bool> is_path_being_executed_{false};
   std::optional<std::thread> action_thread_{};
   std::shared_ptr<tf2_ros::TransformBroadcaster> target_pose_tf_broadcaster_{};
+  std::vector<double> max_joint_velocities;
   Eigen::Isometry3d target_pose_ = Eigen::Isometry3d::Identity();
   bool has_target_pose_ = false;
 
