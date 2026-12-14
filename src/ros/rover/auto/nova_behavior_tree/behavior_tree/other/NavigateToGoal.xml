@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4"
+      BTCPP_version="4.10"
+      main_tree_to_execute="Untitled">
+  <BehaviorTree ID="Untitled">
+    <PipelineSequence>
+      <BlackboardPublisher topic_name="blackboard"
+                           keys="goal"
+                           publish_frequency="1"/>
+      <Sequence name="Excavation">
+        <Sequence name="NaviagteToRAZ">
+          <ComputePathToPose goal="{goal}"
+                             planner_id="NavFn"
+                             path="{path}"/>
+          <FollowPath controller_id="RotationShimMPPI"
+                      path="{path}"
+                      goal_checker_id="goal_checker"
+                      progress_checker_id="progress_checker"/>
+        </Sequence>
+        <Spin name="AcquireRegolithPlaceholder"
+              spin_dist="6.28"
+              time_allowance="120"/>
+        <Sequence name="NaviagteToBCZ">
+          <SetBlackboard value="0;map;5.0;3.0;0.0;0.0;0.0;0.0;1.0"
+                         output_key="bcz_goal"/>
+          <ComputePathToPose goal="{bcz_goal}"
+                             planner_id="NavFn"
+                             path="{path}"/>
+          <FollowPath controller_id="RotationShimMPPI"
+                      path="{path}"
+                      goal_checker_id="goal_checker"
+                      progress_checker_id="progress_checker"/>
+        </Sequence>
+        <Spin name="RegolithDepositPlaceholder"
+              spin_dist="-6.28"
+              time_allowance="120"/>
+      </Sequence>
+    </PipelineSequence>
+  </BehaviorTree>
+</root>
