@@ -4,14 +4,22 @@
 # can_sleuth TUI should show. Values are from the ARCh 2026 CAN Bus
 # Reference Sheet, sections 5.2 and 5.3.
 #
-# Setup (once):
+# Needs can-utils (for cansend) and a built can_sleuth.
+#
+# Setup (once, from the nova workspace shell, in src/other/can_sleuth):
 #   sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up
+#   nova-build -A pkgs.python3Packages.nova-can-sleuth -o /tmp/can_sleuth
+# (Rebuild after changing can_sleuth code. main.py can't be run directly,
+# it needs jcan and pyside6 from Nix.)
 #
 # Terminal 1:
-#   ./main.py -i vcan0 science25_26
+#   /tmp/can_sleuth/bin/can_sleuth -i vcan0 science25_26
 #
-# Terminal 2, either run the whole file (pauses between steps):
+# Terminal 2, from src/other/can_sleuth. Not executable and has no shebang,
+# so run it with bash (not ./). This runs the whole file, pausing between steps:
 #   bash test_frames/bb_science.txt vcan0
+# Optionally add a pause in seconds (default 2):
+#   bash test_frames/bb_science.txt vcan0 5
 # or copy lines one at a time.
 
 BUS=${1:-vcan0}

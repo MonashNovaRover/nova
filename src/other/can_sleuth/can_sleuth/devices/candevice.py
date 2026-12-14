@@ -97,6 +97,20 @@ class CanDevice(device.Device):
                     pass # message didn't have all the data :/ maybe old firmware?
                 position += length
 
+    def showLastFrame(self, name="CAN"):
+        """Add a row at the top of this device showing the last CAN frame received
+        as hex, e.g. "0D1#7FFF" (CAN ID, then the payload bytes).
+
+        Call this straight after super().__init__(), before any addCallback(),
+        since only callbacks added after this are tracked.
+
+        :param name: the label for the row
+        """
+        attr = device.Device.Attribute(name, "-", 20)
+        self.attrs.insert(0, attr)
+        self._lastFrameAttr = attr
+        return attr
+
     def addCallback(self, canId, callback):
         """Add a callback function for a specific CAN ID
 
@@ -104,6 +118,14 @@ class CanDevice(device.Device):
         :param callback: the function to be called when a message
         with the specified ID is recieved.
         """
+        lastFrameAttr = getattr(self, "_lastFrameAttr", None)
+        if lastFrameAttr is not None:
+            innerCallback = callback
+
+            def callback(frame):
+                lastFrameAttr.value = f"{frame.id:03X}#{bytes(frame.data).hex().upper()}"
+                innerCallback(frame)
+
         self.bus.add_callback(canId, callback)
 
     def sendFrame(self, canId: int, data: List[int]):

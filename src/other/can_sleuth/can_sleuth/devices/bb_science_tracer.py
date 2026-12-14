@@ -167,6 +167,7 @@ class BBScienceBoard(candevice.CanDevice):
                 ]
 
         super().__init__(name, interface, canIdList=canIdList, aliveTimeout=BBScienceBoard.ALIVE_TIMEOUT)
+        self.showLastFrame()
 
         # Output ports (commands from the Jetson)
         self._portAttrs = {}

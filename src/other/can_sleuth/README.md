@@ -3,7 +3,8 @@
 A general purpose low level simulator/sniffer for devices (particularly CAN)
 that allows their state to be presented is a readable/useful manner.
 
-You can either run `main.py` directly, or from the nova workspace shell, run
+The source is `can_sleuth/main.py`, but it needs `jcan` and `pyside6`, so on NixOS
+build it with Nix rather than running it directly. From the nova workspace shell, run
 `can_sleuth`.
 
 To build and run just can_sleuth instead of the whole workspace:
@@ -25,11 +26,30 @@ E.g. to emulate+trace taipan:           `./main.py -e taipan`
      to emulate+trace drive+taipan:     `./main.py -e drive -e taipan`
 ```
 
+Below, `./main.py` stands for `can_sleuth` (or `/tmp/can_sleuth/bin/can_sleuth`
+if you built it as above).
+
 Emulating (`-e`) is only allowed on a virtual canbus. To make one:
 ```
 sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up
 ./main.py -e -i vcan0 ec25_26
 ```
+
+### Test frames
+
+`test_frames/` has scripts that send CAN frames with `cansend` (from `can-utils`)
+so you can check a tracer without hardware. Run the tracer on `vcan0` in one
+terminal (without `-e`), then in another:
+```
+bash test_frames/qcmd.txt vcan0         # E&C QCMD (ec25_26)
+bash test_frames/bb_science.txt vcan0   # BB Science Board (science25_26)
+```
+An optional second argument sets the pause in seconds between steps. The comment
+beside each frame says what the tracer should show.
+
+In the TUI the QCMD and BB board boxes have a first row, `CAN`, showing the last
+frame received as `ID#payload` in hex (e.g. `0D1#7FFF`). Other devices can get
+the same row by calling `showLastFrame()` right after `super().__init__()`.
 
 At the top we have the Manager, which then has a list of outputs and a list of
 devices as children. It will tell the devices to update their state, represented

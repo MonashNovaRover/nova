@@ -99,6 +99,7 @@ class QCMD(candevice.CanDevice):
 
         # No telemetry, so we can never know if the QCMD is alive. Always show it as connected.
         super().__init__(name, interface, canIdList=canIdList, aliveTimeout=-1)
+        self.showLastFrame()
 
         # Lookup tables from CAN ID to the attribute that displays it
         self._controlAttrs = {}
