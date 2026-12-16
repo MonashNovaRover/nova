@@ -19,9 +19,7 @@
       nova-dgnss
       nova-electronics
       nova-science
-      nova-blcmd-hardware
       nova-blcmd-hardware2
-      nova-cmd-hardware
       nova-qcmd-hardware
       nova-controller-common
       nova-drive-controller-base
@@ -29,19 +27,11 @@
       nova-strafe-drive-controller
       nova-diff-drive-controller
       nova-teleop-drive-joy
-      nova-teleop-arm-joy
       nova-gui
-      nova-drive
       nova-drive-interfaces
-      nova-blcmd-interfaces
-      nova-blcmd-utils
       nova-arm-interfaces
-      nova-arm
       nova-input-interfaces
       nova-inputs
-      nova-cmd-interfaces
-      nova-cmd-utils
-      nova-gimbal-cam
       nova-interfaces
       nova-bringup
       nova-auto-bringup
