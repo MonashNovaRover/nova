@@ -570,7 +570,7 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> 
   Eigen::fromMsg(goal->pose, end);
 
   feedback->traversing_path = false;
-  feedback->path_generation_progress = 0.0;
+  feedback->progress = 0.0;
   goal_handle->publish_feedback(feedback);
 
   if (!generate_path(start, end, last_joint_pose, goal->speed)) {
@@ -578,11 +578,7 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> 
     return;
   }
 
-  feedback->traversing_path = true;
-  feedback->path_generation_progress = 1.0;
-  goal_handle->publish_feedback(feedback);
-
-  if (!wait_for_path_execution(goal_handle, result)) {
+  if (!wait_for_path_execution(goal_handle, result, feedback)) {
     return;
   }
 
@@ -597,6 +593,7 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath>
   const auto logger = get_node()->get_logger();
   const auto goal = goal_handle->get_goal();
   auto result = std::make_shared<ArmPlanJointPath::Result>();
+  auto feedback = std::make_shared<ArmPlanJointPath::Feedback>();
   std::optional<std::string> goal_validation_error = validate_goal(*goal);
 
   if (goal_validation_error) {
@@ -608,20 +605,19 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath>
   const std::vector<double> start = action_joint_state_values_;
   const std::vector<double> end = goal->joints.position;
 
+  feedback->traversing_path = false;
+  feedback->progress = 0.0;
+  goal_handle->publish_feedback(feedback);
+
   if (!generate_path(start, end, goal->velocity_scale)) {
     abort_goal(goal_handle, result, "Goal aborted internally because path generation failed.");
     return;
   }
 
-  // feedback->traversing_path = true;
-  // feedback->path_generation_progress = 1.0;
-  // goal_handle->publish_feedback(feedback);
-
-  if (!wait_for_path_execution(goal_handle, result)) {
+  if (!wait_for_path_execution(goal_handle, result, feedback)) {
     return;
   }
-  
-  clear_path_execution();
+
   result->success = true;
   result->message = "Goal succeeded.";
   goal_handle->succeed(result);
@@ -747,6 +743,7 @@ bool NovaPathPlanner::generate_path(
   target_pose_ = end;
   has_target_pose_ = true;
   publish_target_pose_to_tf2(get_node()->get_clock()->now(), target_pose_);
+  total_path_points_ = path->points.size();
   remaining_path_points_.store(path->points.size(), std::memory_order_release);
   pending_path_ptr_.set(std::move(path));
   RCLCPP_INFO(logger, "Finished generating the path.");
@@ -810,12 +807,23 @@ bool NovaPathPlanner::generate_path(
     std::this_thread::yield();
   }
 
+  total_path_points_ = path->points.size();
   remaining_path_points_.store(path->points.size(), std::memory_order_release);
   pending_path_ptr_.set(std::move(path));
   RCLCPP_INFO(logger, "Finished generating the path.");
   return true;
 }
 
+
+double NovaPathPlanner::get_path_progress() const
+{
+  if (total_path_points_ == 0) {
+    return 1.0;
+  }
+  const auto remaining = std::min(
+    remaining_path_points_.load(std::memory_order_acquire), total_path_points_);
+  return 1.0 - static_cast<double>(remaining) / static_cast<double>(total_path_points_);
+}
 
 void NovaPathPlanner::clear_path_execution()
 {

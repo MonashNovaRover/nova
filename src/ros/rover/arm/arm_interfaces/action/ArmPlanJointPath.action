@@ -7,4 +7,5 @@ bool success
 string message
 ---
 # Feedback
+bool traversing_path
 float64 progress

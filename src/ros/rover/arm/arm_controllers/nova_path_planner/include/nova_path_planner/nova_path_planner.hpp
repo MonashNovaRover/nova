@@ -18,6 +18,7 @@ EDITED:   21/04/2026
 #define NOVA_PATH_PLANNER__NOVA_PATH_PLANNER_HPP_
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -196,12 +197,19 @@ protected:
     const std::vector<double> & end,
     double velocity_scale);
 
-  template<typename GoalHandleT, typename ResultT>
+  template<typename GoalHandleT, typename ResultT, typename FeedbackT>
   bool wait_for_path_execution(
     const std::shared_ptr<GoalHandleT> & goal_handle,
-    const std::shared_ptr<ResultT> & result)
+    const std::shared_ptr<ResultT> & result,
+    const std::shared_ptr<FeedbackT> & feedback)
   {
     const auto logger = get_node()->get_logger();
+    constexpr auto feedback_period = std::chrono::milliseconds(100);
+    auto last_feedback_time = std::chrono::steady_clock::now();
+
+    feedback->traversing_path = true;
+    feedback->progress = 0.0;
+    goal_handle->publish_feedback(feedback);
 
     while (is_path_being_executed_.load(std::memory_order_acquire)) {
       if (goal_handle->is_canceling()) {
@@ -218,12 +226,23 @@ protected:
         return false;
       }
 
+      const auto now = std::chrono::steady_clock::now();
+      if (now - last_feedback_time >= feedback_period) {
+        last_feedback_time = now;
+        feedback->progress = get_path_progress();
+        goal_handle->publish_feedback(feedback);
+      }
+
       std::this_thread::yield();
     }
 
     clear_path_execution();
+    feedback->progress = 1.0;
+    goal_handle->publish_feedback(feedback);
     return true;
   }
+
+  double get_path_progress() const;
 
   void clear_path_execution();
 
@@ -279,6 +298,7 @@ protected:
   std::size_t active_path_index_{0};
   std::atomic<bool> clear_path_requested_{false};
   std::atomic<std::size_t> remaining_path_points_{0};
+  std::size_t total_path_points_{0};
   std::atomic<bool> is_path_being_executed_{false};
   std::optional<std::thread> action_thread_{};
   std::shared_ptr<tf2_ros::TransformBroadcaster> target_pose_tf_broadcaster_{};
