@@ -64,6 +64,19 @@ nova_path_planner:
         type: double,
         default_value: 0.0
       }
+      has_position_limits: {
+        type: bool,
+        default_value: false,
+        description: "Whether joint space goals for this joint are checked against min_position and max_position."
+      }
+      min_position: {
+        type: double,
+        default_value: 0.0
+      }
+      max_position: {
+        type: double,
+        default_value: 0.0
+      }
 # Shared arm_kinematics configuration is read separately:
 #   - kinematics.forward_kinematics_plugin
 #   - kinematics.inverse_kinematics_plugin
