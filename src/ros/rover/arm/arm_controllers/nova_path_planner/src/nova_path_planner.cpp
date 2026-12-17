@@ -223,13 +223,53 @@ controller_interface::CallbackReturn NovaPathPlanner::on_configure(const rclcpp_
       RCLCPP_ERROR(logger, "Joint '%s' not found in joint_limits.", joint_name.c_str());
       return controller_interface::CallbackReturn::ERROR;
     }
-    if (it->second.has_position_limits && !(it->second.min_position < it->second.max_position)) {
+    if (!(it->second.min_position < it->second.max_position)) {
       RCLCPP_ERROR(
         logger, "Joint '%s' min_position must be < max_position.", joint_name.c_str());
       return controller_interface::CallbackReturn::ERROR;
     }
     max_joint_velocities.push_back(it->second.max_velocity);
-}
+  }
+
+  const auto & four_bar = params_.four_bar_limit;
+
+  if (four_bar.joint_a == four_bar.joint_b) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.joint_a and joint_b must be different joints (both are '%s').",
+      four_bar.joint_a.c_str());
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  if (!(four_bar.min_difference < four_bar.max_difference)) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.min_difference (%f) must be < max_difference (%f).",
+      four_bar.min_difference,
+      four_bar.max_difference);
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  const auto it_a = std::find(params_.joint_names.begin(), params_.joint_names.end(), four_bar.joint_a);
+  if (it_a == params_.joint_names.end()) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.joint_a '%s' not found in joint_names.",
+      four_bar.joint_a.c_str());
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  const auto it_b = std::find(params_.joint_names.begin(), params_.joint_names.end(), four_bar.joint_b);
+  if (it_b == params_.joint_names.end()) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.joint_b '%s' not found in joint_names.",
+      four_bar.joint_b.c_str());
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  four_bar_joint_a_idx_ = static_cast<std::size_t>(std::distance(params_.joint_names.begin(), it_a));
+  four_bar_joint_b_idx_ = static_cast<std::size_t>(std::distance(params_.joint_names.begin(), it_b));
 
   auto collision_config = arm_kinematics::read_collision_config(
     get_node()->get_node_parameters_interface());
@@ -819,26 +859,36 @@ std::optional<std::string> NovaPathPlanner::validate_goal(const ArmPlanJointPath
 
   if (goal.joints.position.size() != params_.joint_names.size()) {
     return "Goal rejected internally because joint_positions size must be " +
-      std::to_string(params_.joint_names.size()) + ", got " +
-      std::to_string(goal.joints.position.size());
+            std::to_string(params_.joint_names.size()) + ", got " +
+            std::to_string(goal.joints.position.size());
   }
 
   if (goal.joints.name != params_.joint_names) {
     return "Goal rejected internally because joint_names does not match the configured joint names.";
   }
 
+  // check each joints position against its limits
   for (std::size_t i = 0; i < params_.joint_names.size(); ++i) {
     const auto & joint_name = params_.joint_names[i];
     const auto & limits = params_.joint_limits.joint_names_map.at(joint_name);
     const double position = goal.joints.position[i];
-    if (limits.has_position_limits &&
-      (position < limits.min_position || position > limits.max_position))
+    if (position < limits.min_position || position > limits.max_position)
     {
       return "Goal rejected internally because " + joint_name + " position " +
              std::to_string(position) + " is outside its limits [" +
              std::to_string(limits.min_position) + ", " +
              std::to_string(limits.max_position) + "].";
     }
+  }
+
+  // check 4bar
+  const auto & four_bar = params_.four_bar_limit;
+  const double goal_four_bar = goal.joints.position[four_bar_joint_a_idx_] - goal.joints.position[four_bar_joint_b_idx_];
+  if (goal_four_bar < four_bar.min_difference || goal_four_bar > four_bar.max_difference) {
+    return "Goal rejected internally because the 4bar (" +
+           four_bar.joint_a + " - " + four_bar.joint_b + " = " + std::to_string(goal_four_bar) +
+           ") is outside its limits [" + std::to_string(four_bar.min_difference) + ", " +
+           std::to_string(four_bar.max_difference) + "].";
   }
 
   return std::nullopt;

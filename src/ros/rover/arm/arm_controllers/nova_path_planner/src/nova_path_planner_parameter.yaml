@@ -1,7 +1,7 @@
 nova_path_planner:
   joint_names: {
     type: string_array,
-    default_value: [],
+    default_value: ["j1", "j2", "j3", "j4", "j5", "j6"],
     description: "Names of the joints in the ik. Other arrays in this config must be in the same order.",
   }
   chained_controller_name: {
@@ -48,26 +48,11 @@ nova_path_planner:
     per joint.",
   }
 
-  max_joint_velocities: {
-    type: double_array,
-    default_value: [0.2, 0.2, 0.2, 0.2, 0.5, 0.5], # i dont like how this is inconsistent with the other limits
-    description: "The max joint velocities for each joint (in rad/s) for use in joint space path planning.",
-  }
-
-  joint_names:
-    type: string_array
-    default_value: ["j1", "j2", "j3", "j4", "j5", "j6"]
-
   joint_limits: 
     __map_joint_names:
       max_velocity: {
         type: double,
         default_value: 0.0
-      }
-      has_position_limits: {
-        type: bool,
-        default_value: false,
-        description: "Whether joint space goals for this joint are checked against min_position and max_position."
       }
       min_position: {
         type: double,
@@ -77,6 +62,25 @@ nova_path_planner:
         type: double,
         default_value: 0.0
       }
+
+  four_bar_limit:
+    joint_a: {
+      type: string, 
+      default_value: "j2"
+    }
+    joint_b: {
+      type: string, 
+      default_value: "j3"
+    }
+    min_difference: {
+      type: double, 
+      default_value: -1.0
+    }
+    max_difference: {
+      type: double, 
+      default_value: 0.8487
+    }
+
 # Shared arm_kinematics configuration is read separately:
 #   - kinematics.forward_kinematics_plugin
 #   - kinematics.inverse_kinematics_plugin
