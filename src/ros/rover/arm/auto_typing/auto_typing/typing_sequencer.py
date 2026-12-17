@@ -193,8 +193,8 @@ class TypingSequencer(Node):
 
     def handle_pp_feedback(self, res):
         traversing_path = res.feedback.traversing_path
-        path_generation_progress = res.feedback.path_generation_progress
-        self.get_logger().info(f"Going? {traversing_path}, Progress: {path_generation_progress}")
+        progress = res.feedback.progress
+        self.get_logger().info(f"Going? {traversing_path}, Progress: {progress:.0%}")
     
     def do_poke(self, poke):
         goal_msg = EndEffector.Goal()
