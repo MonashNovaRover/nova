@@ -264,6 +264,9 @@ protected:
     Eigen::Isometry3d d,
     double t);
 
+  std::size_t four_bar_joint_a_idx_{0};
+  std::size_t four_bar_joint_b_idx_{0};
+
   std::vector<JointHandle> registered_joint_handles_{};
 
   std::shared_ptr<ParamListener> param_listener_{};
