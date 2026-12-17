@@ -223,7 +223,11 @@ controller_interface::CallbackReturn NovaPathPlanner::on_configure(const rclcpp_
       RCLCPP_ERROR(logger, "Joint '%s' not found in joint_limits.", joint_name.c_str());
       return controller_interface::CallbackReturn::ERROR;
     }
-    RCLCPP_INFO(logger, "Joint '%s' max velocity: %f", joint_name.c_str(), it->second.max_velocity);
+    if (it->second.has_position_limits && !(it->second.min_position < it->second.max_position)) {
+      RCLCPP_ERROR(
+        logger, "Joint '%s' min_position must be < max_position.", joint_name.c_str());
+      return controller_interface::CallbackReturn::ERROR;
+    }
     max_joint_velocities.push_back(it->second.max_velocity);
 }
 
@@ -438,6 +442,7 @@ bool NovaPathPlanner::reset()
   current_joint_state_values_.clear();
   action_joint_state_values_.clear();
   ik_solution_.clear();
+  max_joint_velocities.clear();
   fk_pose_buffer_.assign(1, Eigen::Isometry3d::Identity());
   kinematics_.reset();
   clear_path_requested_.store(false, std::memory_order_release);
@@ -820,6 +825,20 @@ std::optional<std::string> NovaPathPlanner::validate_goal(const ArmPlanJointPath
 
   if (goal.joints.name != params_.joint_names) {
     return "Goal rejected internally because joint_names does not match the configured joint names.";
+  }
+
+  for (std::size_t i = 0; i < params_.joint_names.size(); ++i) {
+    const auto & joint_name = params_.joint_names[i];
+    const auto & limits = params_.joint_limits.joint_names_map.at(joint_name);
+    const double position = goal.joints.position[i];
+    if (limits.has_position_limits &&
+      (position < limits.min_position || position > limits.max_position))
+    {
+      return "Goal rejected internally because " + joint_name + " position " +
+             std::to_string(position) + " is outside its limits [" +
+             std::to_string(limits.min_position) + ", " +
+             std::to_string(limits.max_position) + "].";
+    }
   }
 
   return std::nullopt;

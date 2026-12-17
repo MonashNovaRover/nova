@@ -305,16 +305,34 @@ arm:
       joint_limits:
         j1:
           max_velocity: 0.2
+          has_position_limits: true
+          max_position: 1.57
+          min_position: -1.57
         j2:
           max_velocity: 0.2
+          has_position_limits: true
+          max_position: 2.35
+          min_position: -1.6364
         j3:
           max_velocity: 0.2
+          has_position_limits: true
+          max_position: 2.9
+          min_position: -0.6535
         j4:
           max_velocity: 0.2
+          has_position_limits: true
+          max_position: 3.14
+          min_position: -3.14
         j5:
           max_velocity: 0.5
+          has_position_limits: true
+          max_position: 0.2
+          min_position: -3.2
         j6:
           max_velocity: 0.5
+          has_position_limits: true
+          max_position: 7.5
+          min_position: -7.5
       task_action_name: "/arm/plan_task_path"
       joint_action_name: "/arm/plan_joint_path"
       base_link_name: "arm_kinematics_origin"
