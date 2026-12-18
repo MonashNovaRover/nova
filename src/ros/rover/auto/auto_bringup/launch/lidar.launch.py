@@ -274,6 +274,7 @@ def launch_setup(context, *args, **kwargs):
                 executable='fast_livox_ros_driver_node_main',
                 name='fast_livox_ros_driver',
                 output='screen',
+                ros_arguments=['--disable-external-lib-logs'],
                 parameters=[{
                     'config_file_path': make_fast_lidar_config(
                         lidar_config, lidar_host_ip, logger
