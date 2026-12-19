@@ -23,6 +23,7 @@
   navigation2,
   #depthai-ros,
   ground-segmentation-ros2,
+  apriltag-localiser,
   nova-behavior-tree,
   nova-object-localisation,
   nova-costmap-2d,
@@ -88,6 +89,7 @@ buildRosPackage rec {
       navigation2
       #depthai-ros
       ground-segmentation-ros2
+      apriltag-localiser
       nova-behavior-tree
       nova-object-localisation
       nova-costmap-2d

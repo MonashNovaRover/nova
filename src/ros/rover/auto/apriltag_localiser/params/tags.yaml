@@ -1,0 +1,8 @@
+# params file is unused right now, might be used later if publishing multiple tranforms at once
+tag_publisher:
+  ros__parameters:
+    world_frame: world
+    tag_ids: [0, 1, 2]
+    tag_0: {xyz: [0.0, 0.0, 1.0], rpy: [0.0, 0.0, 0.0]}
+    tag_1: {xyz: [2.0, 0.0, 1.0], rpy: [0.0, 0.0, 1.5708]}
+    tag_2: {xyz: [2.0, 3.0, 1.0], rpy: [0.0, 0.0, 3.1416]}
