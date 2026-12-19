@@ -1,0 +1,94 @@
+# QCMD tracer test frames (Excavation & Construction payload)
+#
+# Each line sends one CAN frame. The comment after it is what the
+# can_sleuth TUI should show. Values are from the ARCh 2026 CAN Bus
+# Reference Sheet, sections 4.1 and 5.3.
+#
+# Motor CAN IDs (section 4.1.1). Each motor's current limit ID is its
+# control ID + 2:
+#   bucket    control 0D1, limit 0D3
+#   arms      control 0C1, limit 0C3
+#   forklift  control 0D2, limit 0D4
+#   spare     control 0C2, limit 0C4
+#
+# Needs can-utils (for cansend) and a built can_sleuth.
+#
+# Setup (once, from the nova workspace shell, in src/other/can_sleuth):
+#   sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up
+#   nova-build -A pkgs.python3Packages.nova-can-sleuth -o /tmp/can_sleuth
+# (Rebuild after changing can_sleuth code. main.py can't be run directly,
+# it needs jcan and pyside6 from Nix.)
+#
+# Terminal 1 (tracer only, leave off -e so the emulator does not add its own rows):
+#   /tmp/can_sleuth/bin/can_sleuth -i vcan0 ec25_26
+#
+# Terminal 2, from src/other/can_sleuth. Not executable and has no shebang,
+# so run it with bash (not ./). This runs the whole file, pausing between steps:
+#   bash test_frames/qcmd.txt vcan0
+# Optionally add a pause in seconds (default 2):
+#   bash test_frames/qcmd.txt vcan0 5
+# or copy lines one at a time.
+
+BUS=${1:-vcan0}
+PAUSE=${2:-2}
+
+
+# --- Before anything is sent ---
+# E&C QCMD should already show as CONNECTED. The QCMD sends no telemetry,
+# so the tracer can never tell if it is alive and always shows it connected.
+# Every motor and limit shows "-".
+sleep $PAUSE
+
+
+# --- Motor control: int16, big endian (section 5.3 output voltage table) ---
+# The tracer shows effort as % of 0x7FFF and the approximate voltage at 31V.
+cansend $BUS 0D1#7FFF     # bucket:  +100.0% (+31.0V)
+sleep $PAUSE
+cansend $BUS 0D1#5294     # bucket:  +64.5% (+20.0V)
+sleep $PAUSE
+cansend $BUS 0D1#314C     # bucket:  +38.5% (+11.9V)   (table says 12V, the 0.1V is rounding)
+sleep $PAUSE
+cansend $BUS 0D1#1485     # bucket:  +16.0% (+5.0V)
+sleep $PAUSE
+cansend $BUS 0D1#0000     # bucket:  +0.0% (+0.0V)
+sleep $PAUSE
+cansend $BUS 0D1#EB7B     # bucket:  -16.0% (-5.0V)
+sleep $PAUSE
+cansend $BUS 0D1#CEB4     # bucket:  -38.5% (-11.9V)
+sleep $PAUSE
+cansend $BUS 0D1#AD6C     # bucket:  -64.5% (-20.0V)
+sleep $PAUSE
+cansend $BUS 0D1#8001     # bucket:  -100.0% (-31.0V)
+sleep $PAUSE
+
+
+# --- Each motor is shown on its own row ---
+cansend $BUS 0C1#3FFF     # arms:      +50.0% (+15.5V)
+cansend $BUS 0D2#C001     # forklift:  -50.0% (-15.5V)
+cansend $BUS 0C2#0000     # spare:     +0.0% (+0.0V)
+sleep $PAUSE
+
+
+# --- Current limits: uint8, 7 bits used (0x7F is the maximum) ---
+cansend $BUS 0D3#7F       # bucket limit:    127/127 (100%)
+cansend $BUS 0C3#40       # arms limit:      64/127 (50%)
+cansend $BUS 0D4#00       # forklift limit:  0/127 (0%)
+cansend $BUS 0C4#FF       # spare limit:     255/127 (201%)   [WARN, above 0x7F]
+sleep $PAUSE
+
+
+# --- Bad frames (too short to decode) ---
+cansend $BUS 0D1#12       # bucket:        bad length   [ERROR, control needs 2 bytes]
+cansend $BUS 0D3#         # bucket limit:  bad length   [ERROR, limit needs 1 byte]
+sleep $PAUSE
+
+
+# --- Frames for other devices are ignored ---
+cansend $BUS 0E0#7F       # nothing on the QCMD changes
+cansend $BUS 0D5#7FFF     # nothing changes (0D5 is not a QCMD ID)
+sleep $PAUSE
+
+
+# --- Recovery ---
+cansend $BUS 0D1#0000     # bucket:        +0.0% (+0.0V)   [back to INFO]
+cansend $BUS 0D3#7F       # bucket limit:  127/127 (100%)  [back to INFO]
