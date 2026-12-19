@@ -19,6 +19,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ArmControlScheme.msg"
   "msg/EndEffectorInput.msg"
   "msg/SequencerFeedback.msg"
+  "msg/PresetList.msg"
 
   "srv/ArmConfigInfo.srv"
   "srv/StringTrigger.srv"
