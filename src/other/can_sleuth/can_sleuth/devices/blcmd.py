@@ -16,7 +16,6 @@ EDITED BY: Orlando Chamberlain
 from . import candevice
 
 import math
-import ctypes
 
 def _toHex(x):
     if x:
@@ -108,11 +107,11 @@ class BLCMD(candevice.CanDevice):
                 ),
                 (0x401 | self.id << 4): (
                     ("velocity", ">H", "", None),
-                    ("Qcurrent", ">H", "", lambda x: f"{ctypes.c_int16(x).value/0x7FFF*50: .2f}A"),
+                    ("Qcurrent", ">h", "", lambda x: f"{x/0x7FFF*50: .2f}A"),
                 ),
                 (0x402 | self.id << 4): (
                     ("interval", ">H", "", None),
-                    ("Dcurrent", ">H", "", lambda x: f"{ctypes.c_int16(x).value/0x7FFF*50: .2f}A"),
+                    ("Dcurrent", ">h", "", lambda x: f"{x/0x7FFF*50: .2f}A"),
                 ),
                 (0x403 | self.id << 4): telem3,
                 (0x404 | self.id << 4): (
