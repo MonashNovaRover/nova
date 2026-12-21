@@ -10,7 +10,8 @@ in
         "org.gnome.Nautilus.desktop"
         "com.mitchellh.ghostty.desktop"
         "org.gnome.Ptyxis.desktop"
-        ];
+        "foot.desktop"
+      ];
     };
   };
 }

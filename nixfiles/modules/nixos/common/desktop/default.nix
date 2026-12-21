@@ -76,10 +76,6 @@ in
       geary
     ];
 
-    environment.systemPackages = with pkgs; [
-      clapper
-    ];
-
     home-manager.nova.sharedModules = [{
       nova.desktop.enable = true;
       nova.desktop.wayland.enable = cfg.wayland.enable;
