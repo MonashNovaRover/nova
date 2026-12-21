@@ -14,8 +14,7 @@ import yaml
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
-from arm_interfaces.msg import PresetList
-from arm_interfaces.srv import StringTrigger
+from arm_interfaces.srv import ListPresets, StringTrigger
 
 # Messages can list joints in any order, so we look them up by name
 # and always store them as [j1..j6]
@@ -23,9 +22,6 @@ ARM_JOINTS = ["j1", "j2", "j3", "j4", "j5", "j6"]
 
 # Don't record a pose older than this (seconds), the arm driver might be dead
 MAX_AGE_S = 1.0
-
-# How often the preset list is republished (Hz)
-LIST_RATE_HZ = 1.0
 
 
 class PresetManager(Node):
@@ -51,10 +47,9 @@ class PresetManager(Node):
 
         self.create_service(StringTrigger, "/arm/presets/record", self.on_record)
 
-        # Published on a timer so a GUI that connects late still gets the list
-        self.list_publisher = self.create_publisher(
-            PresetList, "/arm/presets/list", 10)
-        self.create_timer(1.0 / LIST_RATE_HZ, self.publish_list)
+        # The list rarely changes, so the GUI asks for it instead of us
+        # publishing the same names over and over
+        self.create_service(ListPresets, "/arm/presets/list", self.on_list)
 
     def on_joint_states(self, msg):
         # Two nodes publish on this topic: the arm (j1-j6) and the end effector
@@ -113,9 +108,6 @@ class PresetManager(Node):
             response.message = f"Could not save presets file: {e}"
             return response
 
-        # Publish now so the GUI doesn't have to wait for the timer
-        self.publish_list()
-
         response.success = True
         response.message = f"Recorded preset '{name}'"
         return response
@@ -148,10 +140,10 @@ class PresetManager(Node):
             yaml.safe_dump(self.presets, f, sort_keys=False)
         os.replace(tmp_path, self.presets_file)
 
-    def publish_list(self):
-        msg = PresetList()
-        msg.names = list(self.presets.keys())
-        self.list_publisher.publish(msg)
+    def on_list(self, request, response):
+        # Read from memory, which always matches the file (see on_record)
+        response.names = list(self.presets.keys())
+        return response
 
 
 def main(args=None):

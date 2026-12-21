@@ -14,7 +14,7 @@ ros2 run arm_presets preset_manager.py --ros-args -p presets_file:=/path/to/pres
 ## Interfaces
 
 - Service `/arm/presets/record` (`arm_interfaces/srv/StringTrigger`): send the preset name in `value` and it saves the arm's current pose. It will say no if the name is empty or already taken, or if it hasn't heard from the arm recently.
-- Topic `/arm/presets/list` (`arm_interfaces/msg/PresetList`): the names of everything saved so far, which is what the GUI will show.
+- Service `/arm/presets/list` (`arm_interfaces/srv/ListPresets`): send an empty request and it returns the names of everything saved so far, which is what the GUI will show.
 
 ## Saved file
 
@@ -33,4 +33,4 @@ stow:
 1. Start the mock arm with `mros2 launch arm_bringup mock.launch.py`.
 2. Run the node like in the Run section, but add `-p source:=mock`.
 3. Record a pose: `mros2 service call /arm/presets/record arm_interfaces/srv/StringTrigger "{value: 'test'}"`
-4. Check the list with `mros2 topic echo /arm/presets/list --once`. You should see `test` in there.
+4. Check the list with `mros2 service call /arm/presets/list arm_interfaces/srv/ListPresets '{}'`. You should see `test` in there.
