@@ -22,6 +22,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 
   "srv/ArmConfigInfo.srv"
   "srv/StringTrigger.srv"
+  "srv/ListPresets.srv"
   "srv/KeyPosition.srv"
   "srv/TypeSequence.srv"
   
