@@ -17,6 +17,16 @@ EDITED:         11/12/2025
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 to run with parameter file:
 $ ~/Builds/<build name>/bin/ros2 run electronics battery_state.py --ros-args --params-file ~/nova/src/ros/rover/nova_bringup/params/battery_state.yaml
+
+to run with test mode:
+    in one terminal, run: ~/Builds/active/bin/ros2 run electronics battery_state.py --ros-args -p hardware.battery_hw.test_mode:=true
+    in another terminal, run: ~/Builds/active/bin/ros2 run electronics test_battery.py --ros-args -p voltage:=29.6 -p current:=0.0
+
+    to monitor msgs run: ~/Builds/active/bin/ros2 topic echo /battery_test_input
+                         ~/Builds/active/bin/ros2 topic echo /battery_state
+
+if stops updating rerun the commands (particularly battry_state.py)
+
 """
 
 import rclpy
