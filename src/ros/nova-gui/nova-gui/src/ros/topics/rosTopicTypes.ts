@@ -19,7 +19,7 @@ import {
   IRosSensorMsgsCompressedImage,
   IRosScienceInterfacesBmeSensor,
   IRosArmInterfacesKeyboardPoints,
-  IRosSensorMsgsBatteryState,
+  IRosNovaInterfacesBatteryStatus,
   IRosNovaInterfacesActiveNodeStatus,
   IRosNovaInterfacesStatus,
   IRosArmInterfacesSequencerFeedback,
@@ -103,7 +103,7 @@ export interface RosTopicInterfaces {
   [RosTopic.AUTO_STATUS]: IRosNovaInterfacesStatus;
 
   // Other
-  [RosTopic.BATTERY_STATE]: IRosSensorMsgsBatteryState;
+  [RosTopic.BATTERY_STATE]: IRosNovaInterfacesBatteryStatus;
   [RosTopic.ACTIVATED_NODES]: IRosNovaInterfacesActiveNodeStatus;
   [RosTopic.RADIO_STATUS]: IRosNovaInterfacesRadioStatus;
   [RosTopic.LOCKED_STATUS]: IRosNovaInterfacesLockedStatus;
