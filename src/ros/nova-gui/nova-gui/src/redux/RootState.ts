@@ -23,7 +23,7 @@ import {
   IRosSensorMsgsCompressedImage,
   IRosScienceInterfacesHydraprobeData,
   IRosScienceInterfacesBmeSensor,
-  IRosSensorMsgsBatteryState,
+  IRosNovaInterfacesBatteryStatus,
   IRosNovaInterfacesActiveNodeStatus,
   IRosArmInterfacesStringTriggerResponse,
   IRosArmInterfacesKeyboardPoints,
@@ -145,7 +145,7 @@ export interface RootState {
   pumpDefaultDurations: GenericStoreState<Record<string, number>>;
   litmusDipperConfig: GenericStoreState<LitmusDipperConfig>;
 
-  batteryStore: IRosSensorMsgsBatteryState;
+  batteryStore: IRosNovaInterfacesBatteryStatus;
 
   activeStatusStore: IRosNovaInterfacesActiveNodeStatus;
   lockedStatusStore: IRosNovaInterfacesLockedStatus;
