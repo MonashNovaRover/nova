@@ -9,7 +9,7 @@ published over ROS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 NODE: battery_tester_pub
 TOPICS:
-  - /battery_state  [BatteryStatus]   [Published]
+  - /battery_test_input [BatteryStatus] [Published]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 PACKAGE: 	electronics
 AUTHOR(S):	Harrison Verrios
@@ -69,7 +69,7 @@ class BatteryTest (Node):
         print("Initialising ROS Battery Tester")
         
         # Message Type, Topic Name, Quality of Service 
-        self.pub = self.create_publisher(BatteryStatus, '/battery_state', 10)
+        self.pub = self.create_publisher(BatteryStatus, '/battery_test_input', 10)
 
         # Set the starting variables
         self.run = True
@@ -104,7 +104,7 @@ class BatteryTest (Node):
 
             # Create the ROS message
             msg = BatteryStatus()
-            msg.stamp = self.get_clock().now().to_msg()
+            msg.header.stamp = self.get_clock().now().to_msg()
             msg.voltage = float(self.voltage)
             msg.current = float(self.current)
 
@@ -125,25 +125,24 @@ class BatteryTest (Node):
 
         speed = getattr(self, name.upper() + "_SPEED")
 
-        min = self.get_parameter(name + "_MIN").value
-        max = self.get_parameter(name + "_MAX").value
+        minimum = self.get_parameter(name + "_min").value
+        maximum = self.get_parameter(name + "_max").value
 
         # Checks to see if it has not reached the target yet
         if (value < target and flag) or (value > target and not flag):
-            setattr(self, name, value + (speed / self.get_parameter(self.FREQUENCY_PARAM).value * self.GetFlagMultiplier(flag)))
+            value += (speed / self.get_parameter(self.FREQUENCY_PARAM).value * self.GetFlagMultiplier(flag))
         # If it has reached the target, re-randomise
         else:
             self.Randomise(name)
 
-        # Check for min and max
-        if (value < min): setattr(self, name, min)
-        if (value > max): setattr(self, name, max)
+        value = max(minimum, min(maximum, value))
+        setattr(self, name, value)
         
 
     # Randomises a target value
     def Randomise (self, name):
-        minimum = self.get_parameter(name + "_MIN").value
-        maximum = self.get_parameter(name + "_MAX").value
+        minimum = self.get_parameter(name + "_min").value
+        maximum = self.get_parameter(name + "_max").value
 
         target = random.uniform(minimum, maximum)
 
