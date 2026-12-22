@@ -46,7 +46,7 @@ class BatteryStateController(Controller):
         self.current_state = state_interfaces["battery/current"]
 
         #Assume charge state is equal to capacity state
-        #FIXME: This is a temporary solution until we can get charge state from the battery pack
+        #TODO: This is a temporary solution until we can get charge state from the battery pack
         if self.charge_state is None:
             self.charge_state = 8.0
         
@@ -64,7 +64,7 @@ class BatteryStateController(Controller):
         self.update_charge(period)
 
         if math.isnan(self.voltage_state.value) or math.isnan(self.current_state.value):
-            msg.voltage = float('nan')      #FIXME: Ros msg has voltage as mandatory.
+            msg.voltage = float('nan')      #TODO: Ros msg has voltage as mandatory.
             msg.current = float('nan')
         else:
             msg.voltage = self.voltage_state.value
@@ -75,8 +75,9 @@ class BatteryStateController(Controller):
 
         msg.header.stamp = self.node.get_clock().now().to_msg()
 
-        
         self.publisher_battery_state.publish(msg)
+
+        self.logger.info(f"Period: {period}, type: {type(period)}")
 
     def update_charge(self, period):
         """
@@ -85,12 +86,12 @@ class BatteryStateController(Controller):
         """
         if not math.isnan(self.current_state.value):
 
-            seconds = period.nanoseconds / 1e9  # Convert nanoseconds to seconds
+            seconds = period # 1e9  # Convert nanoseconds to seconds
 
             # Convert current from Amps to Coulombs
             current_coulombs = self.current_state.value * seconds
 
-            # Update charge state FIXME: + if positive current = charging, - if negative current = discharging
+            # Update charge state TODO: + if positive current = charging, - if negative current = discharging
             self.charge_state += current_coulombs / 3600.0 # Convert to Charge
             
             # Ensure charge state does not go below 0 or above its capacity
@@ -103,21 +104,45 @@ class BatteryStateHardware(HardwareInterface):
     def __init__(self, contexts: Contexts):
         super().__init__(contexts)
         self.logger.info(f"Hardware interface initialised")
-        self.bus = contexts[jcan.Bus]
+        self.bus = None
 
         self.voltage = float('nan')
         self.current = float('nan')
         self.declare_parameter(self.CANID_PARAM, 0x4B2)  #Was 4B0
 
+        self.test_mode = False
+        self.test_subscription = None
+
     def on_configure(self, command_interfaces: InterfaceCollection, state_interfaces: InterfaceCollection):
-        can_id = self.get_parameter(self.CANID_PARAM).value
-        self.logger.info(f"Checking {can_id:X}")
         self.voltage_state = state_interfaces["battery/voltage"]
         self.current_state = state_interfaces["battery/current"]
-        self.bus.add_callback(can_id, self.get_battery_frame)
+
+        self.test_mode = self.get_parameter("test_mode").value
+
+        if self.test_mode:
+            self.logger.info("Battery hardware running in TEST mode")
+
+            #subscribe to the /battery_test_input topic to receive test data
+            self.test_subscription = self.node.create_subscription(
+                BatteryStatus,
+                "/battery_test_input",
+                self.test_callback,
+                10
+            )
+
+        else:
+            self.bus = self.contexts.get(jcan.Bus)
+            can_id = self.get_parameter(self.CANID_PARAM).value
+            self.logger.info(f"Checking {can_id:X}")
+            self.bus.add_callback(can_id, self.get_battery_frame)
 
     def on_read(self, now, period):
         pass
+
+    def test_callback(self, msg):
+        self.voltage_state.value = msg.voltage
+        self.current_state.value = msg.current
+        self.logger.debug(f"Test mode: Received voltage {msg.voltage} V and current {msg.current} A from /battery_state topic.")
 
     def get_battery_frame(self, frame):
         """
@@ -150,8 +175,16 @@ if __name__ == '__main__':
 
     node = Node("battery_state")
 
-    PythonControl(node, update_rate=5, can_bus="can0") \
-        .with_hardware("battery_hw", BatteryStateHardware) \
-        .with_controller("battery_controller", BatteryStateController) \
-        .with_jcan() \
-        .spin()
+    #declare test_mode parameter (to be used in hardware) to determine if we are running in test mode or not
+    test_mode = node.declare_parameter("hardware.battery_hw.test_mode", False).value
+
+    builder = (
+        PythonControl(node, update_rate=5, can_bus="can0")
+        .with_hardware("battery_hw", BatteryStateHardware)
+        .with_controller("battery_controller", BatteryStateController)
+    )
+
+    if not test_mode:
+        builder.with_jcan()
+
+    builder.spin()
