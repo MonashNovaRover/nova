@@ -1,11 +1,11 @@
-import { Modal, ModalBody, ModalContent, ModalHeader } from "@heroui/react";
+import { Modal, ModalBody, ModalContent, ModalHeader, Tab, Tabs } from "@heroui/react";
 
 // import { useEffect } from "react";
 import { useSelector } from "react-redux";
 import type { RootState } from "../../../redux/RootState";
 import { useUIActions } from "../../../redux/actions/useUIActions.ts";
 
-import BatteryChart from "./BatteryChart.tsx";
+import BatteryChart, { BatteryChartType } from "./BatteryChart.tsx";
 
 export const BatteryModal = () => {
 
@@ -29,10 +29,28 @@ export const BatteryModal = () => {
             size="5xl"
         >
             <ModalContent>
-                <ModalHeader className="flex flex-col gap-1"></ModalHeader>
-                <ModalBody>
-                    <p>Battery Status: {batteryStatus.percentage}%</p>
-                    <BatteryChart/>
+                <ModalHeader className="text-xl font-semibold pb-2">
+                    Battery Status
+                </ModalHeader>
+
+                <ModalBody className="pt-0">
+                    <Tabs
+                        variant="underlined"
+                        classNames={{
+                            tabList: "gap-6 w-full relative rounded-none p-0 border-b border-divider",
+                            panel: "!pt-0 !px-0",
+                        }}
+                    >
+                        <Tab title = "Percentage">                            
+                            <BatteryChart chartType={BatteryChartType.PERCENTAGE} />
+                        </Tab>
+                        <Tab title = "Voltage">                            
+                            <BatteryChart chartType={BatteryChartType.VOLTAGE} />
+                        </Tab>
+                        <Tab title = "Current">                            
+                            <BatteryChart chartType={BatteryChartType.CURRENT} />
+                        </Tab>
+                    </Tabs>
                 </ModalBody>
             </ModalContent>
         </Modal>
