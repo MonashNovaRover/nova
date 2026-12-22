@@ -7,17 +7,17 @@ Implement control of our Reolink camera with ONVIF
   and ROS.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 NODE: reolink
-TOPICS:
-  - /topic_name [Message Type]
+TOPICS: None
 SERVICES:
-  - /service_name [Service Type]
+  - /electronics/ip_cam/move  [MoveIPCam]
+  - /electronics/ip_cam/zoom  [ZoomIPCam]
+  - /electronics/ip_cam/stop  [StopIPCam]
 ACTIONS: None
-TODO: ROS stuff?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 PACKAGE: 	electronics
 AUTHOR(S):	Tharuke Jayasinghe
 CREATION:	13/12/2026
-EDITED:		13/12/2026
+EDITED:		22/12/2026
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 """
 from pathlib import Path
@@ -28,14 +28,10 @@ from python_control2.controllers import IPCameraController
 from rclpy.node import Node
 
 
-# from teleop_python_utils import Inputs, EventCollection
-
-
 def main():
     rclpy.init()
 
     node = Node("reolink")
-    # inputs = Inputs(node).with_topics("/electronics/input")
 
     # Get password
     password_file_path: Path = Path.joinpath(Path.home(), "nova", "nixfiles", "secrets", "reolink-password.txt")
@@ -54,7 +50,6 @@ def main():
                        ) \
         .with_event_collection() \
         .spin()
-    # .with_teleop(inputs) \
 
     # Clean up
     node.destroy_node()
