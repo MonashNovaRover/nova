@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { Button, Chip } from "@heroui/react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { Button } from "@heroui/react";
 
 import { useSelector } from "react-redux";
 import { RootState } from "../../../redux/RootState.ts";
-import { RosTopic } from "../../../ros/topics/rosTopic.ts";
 
 import ReactECharts from "echarts-for-react";
 import { Download } from "react-feather";
