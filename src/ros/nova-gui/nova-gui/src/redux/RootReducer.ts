@@ -3,8 +3,6 @@ import {createBifrostStore} from "./store/bifrost/createBifrostStore";
 import {RosService} from "../ros/services/rosService";
 import {RosTopic} from "../ros/topics/rosTopic";
 import {
-  IRosCmdInterfacesCmdFeedback,
-  IRosCmdInterfacesCmDsFeedback,
   IRosNovaInterfacesStatusConst,
   IRosScienceInterfacesHydraprobeData,
   IRosSensorMsgsRange,
@@ -103,14 +101,6 @@ export const reduxStores = {
   ),
 
   // Arm Reducers
-  armTelemetryStore: createBifrostStore({ topic: RosTopic.ARM_TELEMETRY }, {
-    arm_motors: [0, 0, 0, 0, 0, 0].map(
-      () =>
-        ({
-          current: 0,
-        }) as IRosCmdInterfacesCmdFeedback
-    ),
-  } as IRosCmdInterfacesCmDsFeedback),
   armTelemetryJointStateStore: createBifrostStore(
       { topic: RosTopic.ARM_TELEMETRY_JOINT_STATES },
       {

@@ -4,7 +4,6 @@
 , rclpy
 , python3Packages
 , nova-python-control
-, nova-input-interfaces
 , nova-python-control2
 }:
 
@@ -22,7 +21,6 @@ buildRosPackage {
     rclpy
     nova-python-control
     python3Packages.jcan
-    nova-input-interfaces
     nova-python-control2
   ];
 }

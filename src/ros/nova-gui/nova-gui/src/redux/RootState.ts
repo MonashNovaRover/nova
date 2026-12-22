@@ -16,7 +16,6 @@ import {
   IRosStdMsgsFloat64,
   IRosGeometryMsgsPose,
   IRosSensorMsgsRange,
-  IRosCmdInterfacesCmDsFeedback,
   IRosScienceInterfacesRamanState,
   IRosScienceInterfacesRamanMechResponse,
   IRosScienceInterfacesUvVisSpecData,
@@ -69,7 +68,6 @@ export interface RootState {
   driveTeleopSetParamResponseStore: IRosRclInterfacesSetParametersResponse,
 
   // Arm Stores
-  armTelemetryStore: IRosCmdInterfacesCmDsFeedback;
   armTelemetryJointStateStore: IRosSensorMsgsJointState;
   rfidDataStore: IRosStdMsgsString;
   keyboardTFTrigger: IRosArmInterfacesStringTriggerResponse;
