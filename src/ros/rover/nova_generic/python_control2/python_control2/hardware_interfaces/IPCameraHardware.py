@@ -78,6 +78,25 @@ def clamp(values: list[float | int], min_bound: float | int, max_bound: float | 
     return clamped_values
 
 
+def get_velocity_generic_space_uri(spaces: list[dict]) -> str:
+    """
+    Finds a VelocityGenericSpace URI from a provided list of camera coordinate spaces.
+
+    Each of these spaces are usually in the form:
+    {'URI': '', 'XRange': {},'YRange': {}}
+    This method checks the URI field and needs it to function correctly (otherwise will return "").
+
+    :param spaces: A list of camera coordinate spaces.
+    :return: A URI containing "VelocityGenericSpace" (case-insensitive) within one of the spaces, "" if not found.
+    """
+    for space in spaces:
+        space_uri = getattr(space, "URI", "")
+        if "velocitygenericspace" in space_uri.lower():
+            return space_uri
+
+    return ""
+
+
 class IPCameraHardware(HardwareInterface):
     ip: str
     port: int
@@ -106,6 +125,9 @@ class IPCameraHardware(HardwareInterface):
         :param req_timeout: Request timeout for **each** ONVIF command (in seconds). Default: 10 seconds
         """
         super().__init__(contexts)
+
+        self.pantilt_velo_space_uri: str = ""
+        self.zoom_velo_space_uri: str = ""
 
         self.last_pantilt_velo: list[float | int] = []
         self.last_zoom_velo: float | int = -2
@@ -191,19 +213,26 @@ class IPCameraHardware(HardwareInterface):
             ptz_node = self.ptz.GetNode(profile.PTZConfiguration.NodeToken)
             pan_tilt_supported: bool = True
 
-            if not ptz_node.SupportedPTZSpaces.ContinuousPanTiltVelocitySpace:
-                self.logger.warn(f"IP camera '{self.name}' does not support continuous pan and tilt. "
-                                 "Pan and tilt operations on this node will **not work**.")
+            supported_pt_velo_spaces: list[dict] = getattr(ptz_node.SupportedPTZSpaces, "ContinuousPanTiltVelocitySpace", [])
+            supported_zoom_velo_spaces: list[dict] = getattr(ptz_node.SupportedPTZSpaces, "ContinuousZoomVelocitySpace", [])
+
+            self.pantilt_velo_space_uri = get_velocity_generic_space_uri(supported_pt_velo_spaces)
+            self.zoom_velo_space_uri = get_velocity_generic_space_uri(supported_zoom_velo_spaces)
+
+            if not self.pantilt_velo_space_uri:
+                self.logger.warn(f"IP camera '{self.name}' does not support continuous pan and tilt using "
+                                 "VelocityGenericSpace. Pan and tilt operations on this node will **not work**.")
                 pan_tilt_supported = False
 
-            if not ptz_node.SupportedPTZSpaces.ContinuousZoomVelocitySpace:
-                self.logger.warn(f"IP camera '{self.name}' does not support continuous zoom. "
-                                 "Zoom operations on this node will **not work**.")
+            if not self.zoom_velo_space_uri:
+                self.logger.warn(f"IP camera '{self.name}' does not support continuous zoom using VelocityGenericSpace."
+                                 " Zoom operations on this node will **not work**.")
 
                 # Error out if both pantilt and zoom are not supported
                 if not pan_tilt_supported:
                     self.logger.error(f"Cannot use PTZ: IP camera '{self.name}' does not support continuous pan, tilt and zoom.")
                     return False
+
             return True
         except ONVIFOperationException as e:
             self.logger.error(str(e))
@@ -255,7 +284,7 @@ class IPCameraHardware(HardwareInterface):
             return
 
         # Handle panning and tilting
-        if self.pantilt_velo_cmd and len(self.pantilt_velo_cmd.value) == 2:
+        if self.pantilt_velo_space_uri and self.pantilt_velo_cmd and len(self.pantilt_velo_cmd.value) == 2:
             clamped_pantilt_velo: list[float | int] = clamp(self.pantilt_velo_cmd.value, -1, 1)
 
             if clamped_pantilt_velo != self.last_pantilt_velo:
@@ -266,7 +295,7 @@ class IPCameraHardware(HardwareInterface):
                         'PanTilt': {
                             'x': clamped_pantilt_velo[0],
                             'y': clamped_pantilt_velo[1],
-                            'space': "http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace"
+                            'space': self.pantilt_velo_space_uri
                         }
                     })
 
@@ -276,7 +305,7 @@ class IPCameraHardware(HardwareInterface):
                     self.last_pantilt_velo = []  # Trigger a retry
 
         # Handle zoom
-        if self.zoom_velo_cmd:
+        if self.zoom_velo_space_uri and self.zoom_velo_cmd:
             clamped_zoom_velo: float | int = clamp([self.zoom_velo_cmd.value], -1, 1)[0]
 
             if clamped_zoom_velo != self.last_zoom_velo:
@@ -286,7 +315,7 @@ class IPCameraHardware(HardwareInterface):
                     self.ptz.ContinuousMove(self.media_profile_token, {
                         'Zoom': {
                             'x': clamped_zoom_velo,
-                            'space': "http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace"
+                            'space': self.zoom_velo_space_uri
                         }
                     })
 
