@@ -21,7 +21,7 @@ $ ~/Builds/<build name>/bin/ros2 run electronics battery_state.py --ros-args --p
 
 import rclpy
 from rclpy.node import Node, ParameterDescriptor
-from sensor_msgs.msg import BatteryState
+from nova_interfaces.msg import BatteryStatus
 from python_control2 import PythonControl, Controller, Contexts, InterfaceCollection, Interface, HardwareInterface
 import math
 import jcan
@@ -30,37 +30,73 @@ class BatteryStateController(Controller):
     def __init__(self, contexts: Contexts):
         super().__init__(contexts)
 
-        self.publisher_battery_state = self.node.create_publisher(BatteryState, '/battery_state', 10)
+        # Message Type, Topic Name, Quality of Service 
+        self.publisher_battery_state = self.node.create_publisher(BatteryStatus, '/battery_state', 10)
 
         self.voltage_state = None
         self.current_state = None
+        self.charge_state = None  
+        self.percentage_state = None
+
+        self.capacity = 8.0 #Ah
         self.logger.info("BatteryStateController started.")
 
     def on_configure(self, command_interfaces, state_interfaces):
         self.voltage_state = state_interfaces["battery/voltage"]
         self.current_state = state_interfaces["battery/current"]
+
+        #Assume charge state is equal to capacity state
+        #FIXME: This is a temporary solution until we can get charge state from the battery pack
+        if self.charge_state is None:
+            self.charge_state = 8.0
+        
         self.logger.info("Getting state of current and voltage")
         return True
 
     def on_update(self, now, period):
         """ 
-        Purpose: Publishes most recent battery voltage and current to /battery_state of type sensor_msg.msg/BatteryState
-        msg type:
-        https://docs.ros.org/en/jade/api/sensor_msgs/html/msg/BatteryState.html
+        Purpose:    Publishes most recent battery voltage and current to /nova_interfaces/BatteryStatus.msg
+                    Calculate charge using Coulomb's Counting?
         """
         #BatteryState here is the ROS2 publisher node
-        msg = BatteryState()
+        msg = BatteryStatus()
 
-        if math.isnan(self.voltage_state.value):
-            msg.voltage = float('nan')
+        self.update_charge(period)
+
+        if math.isnan(self.voltage_state.value) or math.isnan(self.current_state.value):
+            msg.voltage = float('nan')      #FIXME: Ros msg has voltage as mandatory.
             msg.current = float('nan')
-
-        msg.voltage = self.voltage_state.value
-        msg.current = self.current_state.value
+        else:
+            msg.voltage = self.voltage_state.value
+            msg.current = self.current_state.value
+            
+        msg.charge = self.charge_state
+        msg.percentage = self.percentage_state
 
         msg.header.stamp = self.node.get_clock().now().to_msg()
 
+        
         self.publisher_battery_state.publish(msg)
+
+    def update_charge(self, period):
+        """
+        Purpose:    Updates the charge state and calculates the percentage of the battery 
+                    using Coulomb's Counting method
+        """
+        if not math.isnan(self.current_state.value):
+
+            seconds = period.nanoseconds / 1e9  # Convert nanoseconds to seconds
+
+            # Convert current from Amps to Coulombs
+            current_coulombs = self.current_state.value * seconds
+
+            # Update charge state FIXME: + if positive current = charging, - if negative current = discharging
+            self.charge_state += current_coulombs / 3600.0 # Convert to Charge
+            
+            # Ensure charge state does not go below 0 or above its capacity
+            self.charge_state = max(0.0, min(self.capacity, self.charge_state))
+
+            self.percentage_state = (self.charge_state / self.capacity) * 100.0
 
 class BatteryStateHardware(HardwareInterface):
     CANID_PARAM = "voltage_current_canid"
@@ -71,7 +107,7 @@ class BatteryStateHardware(HardwareInterface):
 
         self.voltage = float('nan')
         self.current = float('nan')
-        self.declare_parameter(self.CANID_PARAM, 0x4B0)
+        self.declare_parameter(self.CANID_PARAM, 0x4B2)  #Was 4B0
 
     def on_configure(self, command_interfaces: InterfaceCollection, state_interfaces: InterfaceCollection):
         can_id = self.get_parameter(self.CANID_PARAM).value
@@ -88,8 +124,11 @@ class BatteryStateHardware(HardwareInterface):
         Data format and CANID can be found in https://www.notion.so/MNR-CANBUS-Standards-9dc47508ed3e4dfda2aa9ae97fe1ad54, 
         section: CAN 0 (BLCMDs, LED-Strip, Gimbal CAM, Battery Unit)
 
-        Used for bus.add_callback in on_configure, filters out pack's voltage and current from CanID 0x4B2. 
-        converts current(centiamps) & voltage(mV) received from CAN into voltage and amps to be used for the BatteryState publisher.
+        Used for bus.add_callback in on_configure, 
+        filters out pack's voltage and current from CanID 0x4B2. 
+        
+        Converts current(centiamps) & voltage(mV) received from CAN 
+        into voltage and amps to be used for the BatteryState publisher.
         """
         self.logger.debug(f"Received data: {frame.data} from: {frame.id:X}")
         current = int.from_bytes(frame.data[0:2], 'big', signed=True) 
