@@ -159,8 +159,6 @@ class IPCameraHardware(HardwareInterface):
         interfaces you need from this, then store them in member variables.
         :returns: None or True if configured successfully. False otherwise.
         """
-        # TODO: Possibly split into multiple methods if this becomes too long.
-
         # Update params
         self.ip: str = self.get_parameter("ip").value
         self.port: int = self.get_parameter("port").value
@@ -179,8 +177,7 @@ class IPCameraHardware(HardwareInterface):
             self.logger.warn(f"IP camera '{self.name}' does not have configured command interface: '{self.name}/zoom_velocity'")
 
         # Connect to camera
-        # TODO: Add more description
-        self.logger.info(f"Connecting to camera...")
+        self.logger.info(f"Connecting at {self.ip}:{self.port} as {self.username}, with timeout {self.req_timeout}s")
 
         self.cam = ONVIFClient(
             host=self.ip,
