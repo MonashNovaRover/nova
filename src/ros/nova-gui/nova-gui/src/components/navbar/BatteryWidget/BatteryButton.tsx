@@ -10,6 +10,7 @@ import { RosTopic } from "../../../ros/topics/rosTopic.ts";
 import { useBifrost } from "../../../redux/actions/bifrost/useBifrostAction.ts";
 
 import { BatteryModal } from "./BatteryModal.tsx";
+import { useBatteryPopUp } from "./useBatteryPopUp.tsx";
 
 import BatteryGauge from 'react-battery-gauge'
 
@@ -22,6 +23,8 @@ export const BatteryWidget = () => {
   useEffect(() => {
     bifrost.syncWithTopic();
   }, [bifrost]);
+
+  useBatteryPopUp();
 
   const batteryColour = batteryLevel > 60 ? "#00FF00" : batteryLevel > 30 ? "#ffdd00dd" : "#f70b02eb";  
   
