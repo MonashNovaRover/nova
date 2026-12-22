@@ -23,6 +23,8 @@ export const BatteryWidget = () => {
     bifrost.syncWithTopic();
   }, [bifrost]);
 
+  const batteryColour = batteryLevel > 60 ? "#00FF00" : batteryLevel > 30 ? "#ffdd00dd" : "#f70b02eb";  
+  
   return (
     <div>
       <Button
@@ -33,7 +35,7 @@ export const BatteryWidget = () => {
         <BatteryGauge size={35} value={batteryLevel} customization={{
         batteryBody: { cornerRadius: 10, fill: '#878686', strokeColor: '#fff' },
         batteryCap: { strokeColor: '#fff'},
-        batteryMeter: { fill: '#fff', lowBatteryValue: 21, outerGap: 2 },
+        batteryMeter: { fill: batteryColour, lowBatteryValue: 21, outerGap: 2 },
         readingText: {
           lightContrastColor: '#111', darkContrastColor: '#111', lowBatteryColor: '#111',
           fontSize: 30, y: '53%', showPercentage: false
