@@ -33,19 +33,7 @@ COMMAND INTERFACES:
 PACKAGE: 	python_control2
 AUTHOR(S):	Tharuke Jayasinghe
 CREATION:	24/11/2026
-EDITED:		06/12/2026
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-TODO:
- - https://www.onvif.org/onvif/specs/srv/ptz/ONVIF-PTZ-Service-Spec.pdf
- - Note: I should add my choice to use generic in the pull request - using anything other than the generic means we need to do additional calculations (at least from what the spec sheet says), so it would be less GENERIC LMAO AS THE NAME SUGGESTS to different cameras
-   - Also makes joystick control more elegant (no need to convert stuff to -1 to 1 when we got it directly)
-   - Though a possible improvement would be to check all supported spaces.
-     - Though is there a point, because ONVIF spec says generic is the minimum to support. So we can assume that the rest will be unsupported too? So is it worth it? /shrug
- - Many possible improvements:
-   - See code
-   - Just because the camera does not support CONTINUOUS movement does not mean it can't support it altogether.
-     - e.g. Relative might still be supported. We can handle these cases to make it more robust (or pick a better cam smhsmh LMAO).
-       - SupportedPTZSpaces in PTZ nodes is useful
+EDITED:		22/12/2026
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 """
 from typing import Optional
