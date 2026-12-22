@@ -65,7 +65,7 @@ export const rosTopicMessages = {
   [RosTopic.AUTO_STATUS]: "nova_interfaces/msg/Status",
 
   // Other
-  [RosTopic.BATTERY_STATE]: "sensor_msgs/msg/BatteryState",
+  [RosTopic.BATTERY_STATE]: "nova_interfaces/msg/BatteryStatus",
   [RosTopic.ACTIVATED_NODES]: "nova_interfaces/msg/ActiveNodeStatus",
   [RosTopic.RADIO_STATUS]: "nova_interfaces/msg/RadioStatus",
   [RosTopic.LOCKED_STATUS]: "nova_interfaces/msg/LockedStatus",
