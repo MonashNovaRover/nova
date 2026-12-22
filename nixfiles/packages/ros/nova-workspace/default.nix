@@ -29,6 +29,7 @@
       nova-teleop-drive-joy
       nova-gui
       nova-drive-interfaces
+      nova-blcmd-interfaces
       nova-blcmd-utils
       nova-arm-interfaces
       nova-input-interfaces
