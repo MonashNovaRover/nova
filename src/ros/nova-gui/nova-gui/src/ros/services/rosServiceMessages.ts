@@ -18,6 +18,9 @@ export const rosServiceMessages = {
   [RosService.PRESET_CAMS]: "camera_msgs/srv/CameraProfileSelection",
   [RosService.ZOOM_CAM]: "camera_msgs/srv/CameraZoomSelection",
   [RosService.GET_IP_LIST]: "camera_msgs/srv/GetIPList",
+  [RosService.MOVE_IP_CAM]: "nova_interfaces/srv/MoveIPCam",
+  [RosService.ZOOM_IP_CAM]: "nova_interfaces/srv/ZoomIPCam",
+  [RosService.STOP_IP_CAM]: "nova_interfaces/srv/StopIPCam",
 
   // Error Related
   [RosService.BLCMD_RESET]: "blcmd_interfaces/srv/BLCMDReset",

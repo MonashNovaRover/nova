@@ -24,6 +24,9 @@ export enum RosService {
   ZOOM_CAM = "/camera_streamer/stream/zoom",
   GET_IP_LIST = "/camera_streamer/get_host_ip",
   BLCMD_RESET = "/blcmds/blcmd_reset",
+  MOVE_IP_CAM = "/electronics/ip_cam/move",
+  ZOOM_IP_CAM = "/electronics/ip_cam/zoom",
+  STOP_IP_CAM = "/electronics/ip_cam/stop",
   
   // Science Related
   THERMAL_COMMAND = "/science/thermal_command",

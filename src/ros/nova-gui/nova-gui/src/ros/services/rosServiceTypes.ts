@@ -23,6 +23,12 @@ import {
   IRosNovaInterfacesRgbInputResponse,
   IRosNovaInterfacesCartographerCommandRequest,
   IRosNovaInterfacesCartographerCommandResponse,
+  IRosNovaInterfacesMoveIpCamRequest,
+  IRosNovaInterfacesMoveIpCamResponse,
+  IRosNovaInterfacesStopIpCamRequest,
+  IRosNovaInterfacesStopIpCamResponse,
+  IRosNovaInterfacesZoomIpCamRequest,
+  IRosNovaInterfacesZoomIpCamResponse,
   IRosScienceInterfacesSetPositionRequest,
   IRosScienceInterfacesSetPositionResponse,
   IRosScienceInterfacesPowerCycleRequest,
@@ -101,6 +107,18 @@ export interface RosServiceInterface {
     EmptyMessage,
     IRosCameraMsgsGetIpListResponse
   >;
+  [RosService.MOVE_IP_CAM]: RosServiceMessage<
+    IRosNovaInterfacesMoveIpCamRequest,
+    IRosNovaInterfacesMoveIpCamResponse
+  >
+  [RosService.ZOOM_IP_CAM]: RosServiceMessage<
+      IRosNovaInterfacesZoomIpCamRequest,
+      IRosNovaInterfacesZoomIpCamResponse
+  >
+  [RosService.STOP_IP_CAM]: RosServiceMessage<
+      IRosNovaInterfacesStopIpCamRequest,
+      IRosNovaInterfacesStopIpCamResponse
+  >
 
   // Error Related
   [RosService.BLCMD_RESET]: RosServiceMessage<
