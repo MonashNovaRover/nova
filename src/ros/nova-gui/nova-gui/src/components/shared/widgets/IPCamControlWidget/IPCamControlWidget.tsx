@@ -6,7 +6,7 @@ import Joystick, {IJoystickChangeValue} from 'rc-joystick';
 
 // Properties for the IPCamJoystickWidget component
 export interface IIPCamJoystickWidgetProps extends CardProps {
-};
+}
 
 const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     //TODO: Also need an explicit stop button in the header.
@@ -27,8 +27,8 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
         const normalDistance = Math.min(1, Math.max(0, distance / joystickBaseRadius))
 
         moveIPCam(
-            normalDistance * Math.cos(angle * Math.PI / 180) || 0,
-            normalDistance * Math.sin(angle * Math.PI / 180) || 0
+            normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0,
+            normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
         )
 
         //TODO: Reduce ROS spam
