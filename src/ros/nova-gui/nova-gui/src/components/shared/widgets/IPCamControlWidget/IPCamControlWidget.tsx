@@ -12,8 +12,6 @@ export interface IIPCamJoystickWidgetProps extends CardProps {
 }
 
 const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
-    //TODO: Also need an explicit stop button in the header.
-    //TODO: Also zoom controls
     const bifrostMoveIPCam = useBifrost({service: RosService.MOVE_IP_CAM});
     const bifrostZoomIPCam = useBifrost({service: RosService.ZOOM_IP_CAM});
     const bifrostStopIPCam = useBifrost({service: RosService.STOP_IP_CAM});
@@ -35,9 +33,10 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
 
     const [inputMethod, setInputMethod] = useState("joystick")
     const [moveSpeed, setMoveSpeed] = useState<number>(1)
-    //TOOD: Figure out why the invert controls cause ros messages to be sent
     const [invertX, setInvertX] = useState<boolean>(false)
     const [invertY, setInvertY] = useState<boolean>(true)
+    const [moveJoystickActive, setMoveJoystickActive] = useState<boolean>(false)
+    const [zoomJoystickActive, setZoomJoystickActive] = useState<boolean>(false)
 
     const moveIPCam = useCallback((x: number, y: number) => bifrostMoveIPCam.callService({
         velocity: [x, y]
@@ -53,6 +52,8 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     }), [bifrostStopIPCam]);
 
     const handleMoveJoystickUpdate = (val: IJoystickChangeValue) => {
+        if (!moveJoystickActive) return;
+
         const {distance, angle} = val
         const normalDistance = Math.min(1, Math.max(0, distance / moveJoystickSettings.baseRadius))
 
@@ -67,6 +68,8 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     }
 
     const handleZoomJoystickUpdate = (val: IJoystickChangeValue) => {
+        if (!zoomJoystickActive) return;
+
         const {distance, angle} = val
         const normalDistance = Math.min(1, Math.max(0, distance / zoomJoystickSettings.baseRadius))
 
@@ -157,7 +160,8 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                         <Joystick baseRadius={moveJoystickSettings.baseRadius}
                                                   insideMode={moveJoystickSettings.insideMode}
                                                   throttle={moveJoystickSettings.throttleMS}
-                                                  onChange={(val) => handleMoveJoystickUpdate(val)}/>
+                                                  onChange={(val) => handleMoveJoystickUpdate(val)}
+                                                  onActiveChange={(active) => setMoveJoystickActive(active)}/>
                                     </div>
                                     <span className="text-sm text-gray-500">Not working? Try D-Pad instead.</span>
                                 </div>
@@ -264,6 +268,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                   }}
                                   lockX={true}
                                   onChange={(val) => handleZoomJoystickUpdate(val)}
+                                  onActiveChange={(active) => setZoomJoystickActive(active)}
                         />
                     </CardBody>
                 </Card>
