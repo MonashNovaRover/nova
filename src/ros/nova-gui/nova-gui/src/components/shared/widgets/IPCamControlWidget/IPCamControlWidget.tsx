@@ -28,17 +28,17 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
 
     const [inputMethod, setInputMethod] = useState("joystick")
     const [speed, setSpeed] = useState<number>(1)
-    const [invertX, setInvertX] = useState<boolean>(true)
-    const [invertY, setInvertY] = useState<boolean>(false)
+    const [invertX, setInvertX] = useState<boolean>(false)
+    const [invertY, setInvertY] = useState<boolean>(true)
 
-    const moveIPCam = (x: number, y: number) => bifrostMoveIPCam.callService({
+    const moveIPCam = useCallback((x: number, y: number) => bifrostMoveIPCam.callService({
         velocity: [x, y]
-    });
+    }), [bifrostMoveIPCam]);
 
-    const stopIPCam = (panTilt: boolean, zoom: boolean) => bifrostStopIPCam.callService({
+    const stopIPCam = useCallback((panTilt: boolean, zoom: boolean) => bifrostStopIPCam.callService({
         stop_pan_tilt: panTilt,
         stop_zoom: zoom
-    })
+    }), [bifrostStopIPCam]);
 
     const handleJoystickUpdate = (val: IJoystickChangeValue) => {
         const {distance, angle} = val
