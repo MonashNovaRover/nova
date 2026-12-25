@@ -35,8 +35,8 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     const [moveSpeed, setMoveSpeed] = useState<number>(1)
     const [invertX, setInvertX] = useState<boolean>(false)
     const [invertY, setInvertY] = useState<boolean>(true)
-    const [moveJoystickActive, setMoveJoystickActive] = useState<boolean>(false)
-    const [zoomJoystickActive, setZoomJoystickActive] = useState<boolean>(false)
+    const [prevMoveVelocity, setPrevMoveVelocity] = useState<number[]>([0, 0])
+    const [prevZoomVelocity, setPrevZoomVelocity] = useState<number>(0)
 
     const moveIPCam = useCallback((x: number, y: number) => bifrostMoveIPCam.callService({
         velocity: [x, y]
@@ -52,33 +52,44 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     }), [bifrostStopIPCam]);
 
     const handleMoveJoystickUpdate = (val: IJoystickChangeValue) => {
-        if (!moveJoystickActive) return;
-
         const {distance, angle} = val
         const normalDistance = Math.min(1, Math.max(0, distance / moveJoystickSettings.baseRadius))
 
         const invertMultiplierX: number = invertX ? -1 : 1
         const invertMultiplierY: number = invertY ? -1 : 1
 
+        console.log(round(1.0111, 2))
+
+        const xVelocity = invertMultiplierX * (normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0)
+        const yVelocity = invertMultiplierY * (normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0)
+
+        if (prevMoveVelocity[0] == xVelocity && prevMoveVelocity[1] == yVelocity) {
+            return
+        }
+
         moveIPCam(
-            invertMultiplierX * normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0,
-            invertMultiplierY * normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
+            xVelocity,
+            yVelocity
         )
 
-        //TODO: Reduce ROS spam
+        setPrevMoveVelocity([xVelocity, yVelocity])
+
         //TODO: Also maybe round values up to a point so slight movements does not cause it to jitter every throttle value
         //TODO: Also make the throttle value a constant
     }
 
     const handleZoomJoystickUpdate = (val: IJoystickChangeValue) => {
-        if (!zoomJoystickActive) return;
-
         const {distance, angle} = val
         const normalDistance = Math.min(1, Math.max(0, distance / zoomJoystickSettings.baseRadius))
+        const velocity = normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
 
-        zoomIPCam(
-            normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
-        )
+        if (prevZoomVelocity == velocity) {
+            return
+        }
+
+        zoomIPCam(velocity)
+
+        setPrevZoomVelocity(velocity)
     }
 
     const handleKeyDown = useCallback(
@@ -164,7 +175,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                                   insideMode={moveJoystickSettings.insideMode}
                                                   throttle={moveJoystickSettings.throttleMS}
                                                   onChange={(val) => handleMoveJoystickUpdate(val)}
-                                                  onActiveChange={(active) => setMoveJoystickActive(active)}/>
+                                        />
                                     </div>
                                     <span className="text-sm text-gray-500">Not working? Try D-Pad instead.</span>
                                 </div>
@@ -274,7 +285,6 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                   // }}
                                   lockX={true}
                                   onChange={(val) => handleZoomJoystickUpdate(val)}
-                                  onActiveChange={(active) => setZoomJoystickActive(active)}
                         />
                     </CardBody>
                 </Card>
