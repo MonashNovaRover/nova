@@ -261,11 +261,14 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                   baseRadius={zoomJoystickSettings.baseRadius}
                                   insideMode={zoomJoystickSettings.insideMode}
                                   throttle={zoomJoystickSettings.throttleMS}
-                                  renderArrows={{
-                                      // Hide left and right arrows
-                                      Left: () => <div/>,
-                                      Right: () => <div/>
-                                  }}
+                                  // Removed due to visual bugs where other joysticks also lose left and right arrows
+                                  // despite not having renderArrows set. I have left this here in case it gets fixed
+                                  // upstream in the future, or in case anyone can improve my approach.
+                                  // renderArrows={{
+                                  //     // Hide left and right arrows
+                                  //     Left: () => <div/>,
+                                  //     Right: () => <div/>
+                                  // }}
                                   lockX={true}
                                   onChange={(val) => handleZoomJoystickUpdate(val)}
                                   onActiveChange={(active) => setZoomJoystickActive(active)}
