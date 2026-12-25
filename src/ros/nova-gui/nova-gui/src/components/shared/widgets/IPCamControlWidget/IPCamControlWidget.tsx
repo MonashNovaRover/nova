@@ -57,9 +57,12 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
         const {distance, angle} = val
         const normalDistance = Math.min(1, Math.max(0, distance / moveJoystickSettings.baseRadius))
 
+        const invertMultiplierX: number = invertX ? -1 : 1
+        const invertMultiplierY: number = invertY ? -1 : 1
+
         moveIPCam(
-            normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0,
-            normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
+            invertMultiplierX * normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0,
+            invertMultiplierY * normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
         )
 
         //TODO: Reduce ROS spam
