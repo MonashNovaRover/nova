@@ -229,10 +229,12 @@ in
 
           radio-status = "~/Builds/active/bin/ros2 run nova_utils radio_status.py";
           radio-900 = "nix-shell -p python3 --run \"cd ${cfg.sourceDir}/other/radio_900/ && ./run_terminal.sh\"";
-          
+
           # Nano v Vim
           set_vim = "export EDITOR=vim";
           set_nano = "export EDITOR=nano";
+          set_vimpure = "export EDITOR='vim -c :ALEDisable'";
+          vimpure = "vim -c :ALEDisable";
 
           # Hydra 
           hydra-vomit = "${pkgs.bash}/bin/bash ${../../../scripts/hydra-vomit.sh}";
