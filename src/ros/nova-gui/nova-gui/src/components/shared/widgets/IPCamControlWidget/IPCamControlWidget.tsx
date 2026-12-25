@@ -19,15 +19,23 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     const bifrostStopIPCam = useBifrost({service: RosService.STOP_IP_CAM});
 
     // Settings needed for normalising the distance measured by joystick to between 0 and 1.
-    // The logic in handleJoystickUpdate assumes insideMode is false! Please keep this in mind when modifying.
-    const joystickSettings = {
+    // The logic in handleMoveJoystickUpdate assumes insideMode is false! Please keep this in mind when modifying.
+    const moveJoystickSettings = {
         baseRadius: 75,
         insideMode: false,
         throttleMS: 500
     }
 
+    // The logic in handleZoomJoystickUpdate assumes insideMode is false! Please keep this in mind when modifying.
+    const zoomJoystickSettings = {
+        baseRadius: 50,
+        insideMode: false,
+        throttleMS: 500
+    }
+
     const [inputMethod, setInputMethod] = useState("joystick")
-    const [speed, setSpeed] = useState<number>(1)
+    const [moveSpeed, setMoveSpeed] = useState<number>(1)
+    //TOOD: Figure out why the invert controls cause ros messages to be sent
     const [invertX, setInvertX] = useState<boolean>(false)
     const [invertY, setInvertY] = useState<boolean>(true)
 
@@ -35,14 +43,18 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
         velocity: [x, y]
     }), [bifrostMoveIPCam]);
 
+    const zoomIPCam = useCallback((velocity: number) => bifrostZoomIPCam.callService({
+        velocity: velocity
+    }), [bifrostZoomIPCam]);
+
     const stopIPCam = useCallback((panTilt: boolean, zoom: boolean) => bifrostStopIPCam.callService({
         stop_pan_tilt: panTilt,
         stop_zoom: zoom
     }), [bifrostStopIPCam]);
 
-    const handleJoystickUpdate = (val: IJoystickChangeValue) => {
+    const handleMoveJoystickUpdate = (val: IJoystickChangeValue) => {
         const {distance, angle} = val
-        const normalDistance = Math.min(1, Math.max(0, distance / joystickSettings.baseRadius))
+        const normalDistance = Math.min(1, Math.max(0, distance / moveJoystickSettings.baseRadius))
 
         moveIPCam(
             normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0,
@@ -52,6 +64,15 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
         //TODO: Reduce ROS spam
         //TODO: Also maybe round values up to a point so slight movements does not cause it to jitter every throttle value
         //TODO: Also make the throttle value a constant
+    }
+
+    const handleZoomJoystickUpdate = (val: IJoystickChangeValue) => {
+        const {distance, angle} = val
+        const normalDistance = Math.min(1, Math.max(0, distance / zoomJoystickSettings.baseRadius))
+
+        zoomIPCam(
+            normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
+        )
     }
 
     const handleKeyDown = useCallback(
@@ -64,19 +85,19 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
             switch (e.key) {
                 case "ArrowUp":
                     e.preventDefault();
-                    moveIPCam(0, speed * invertMultiplierY);
+                    moveIPCam(0, moveSpeed * invertMultiplierY);
                     break;
                 case "ArrowDown":
                     e.preventDefault();
-                    moveIPCam(0, -speed * invertMultiplierY);
+                    moveIPCam(0, -moveSpeed * invertMultiplierY);
                     break;
                 case "ArrowLeft":
                     e.preventDefault();
-                    moveIPCam(-speed * invertMultiplierX, 0);
+                    moveIPCam(-moveSpeed * invertMultiplierX, 0);
                     break;
                 case "ArrowRight":
                     e.preventDefault();
-                    moveIPCam(speed * invertMultiplierX, 0);
+                    moveIPCam(moveSpeed * invertMultiplierX, 0);
                     break;
                 case "s":
                     e.preventDefault();
@@ -84,7 +105,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                     break;
             }
         },
-        [moveIPCam, stopIPCam, invertX, invertY, speed]
+        [moveIPCam, stopIPCam, invertX, invertY, moveSpeed]
     );
 
     return (
@@ -122,10 +143,10 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                 {
                     inputMethod == "joystick" && (
                         <div className="relative m-8">
-                            <Joystick baseRadius={joystickSettings.baseRadius}
-                                      insideMode={joystickSettings.insideMode}
-                                      throttle={joystickSettings.throttleMS}
-                                      onChange={(val) => handleJoystickUpdate(val)}/>
+                            <Joystick baseRadius={moveJoystickSettings.baseRadius}
+                                      insideMode={moveJoystickSettings.insideMode}
+                                      throttle={moveJoystickSettings.throttleMS}
+                                      onChange={(val) => handleMoveJoystickUpdate(val)}/>
                         </div>
                     )
                 }
@@ -133,13 +154,13 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                     inputMethod == "dpad" && (
                         <div>
                             <NumberInput
-                                label="Speed (between 0 and 1)"
+                                label="Move speed (between 0 and 1)"
                                 size="sm"
                                 minValue={0}
                                 maxValue={1}
                                 step={0.01}
-                                defaultValue={speed}
-                                onValueChange={setSpeed}
+                                defaultValue={moveSpeed}
+                                onValueChange={setMoveSpeed}
                             />
                             <div
                                 tabIndex={0}
@@ -152,7 +173,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                     isIconOnly
                                     size="lg"
                                     variant="flat"
-                                    onPressStart={() => moveIPCam(0, speed * (invertY ? -1 : 1))}
+                                    onPressStart={() => moveIPCam(0, moveSpeed * (invertY ? -1 : 1))}
                                     onPressEnd={() => stopIPCam(true, false)}
                                     aria-label="Tilt up"
                                 >
@@ -165,7 +186,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                         isIconOnly
                                         size="lg"
                                         variant="flat"
-                                        onPressStart={() => moveIPCam(-speed * (invertX ? -1 : 1), 0)}
+                                        onPressStart={() => moveIPCam(-moveSpeed * (invertX ? -1 : 1), 0)}
                                         onPressEnd={() => stopIPCam(true, false)}
                                         aria-label="Pan left"
                                     >
@@ -189,7 +210,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                         isIconOnly
                                         size="lg"
                                         variant="flat"
-                                        onPressStart={() => moveIPCam(speed * (invertX ? -1 : 1), 0)}
+                                        onPressStart={() => moveIPCam(moveSpeed * (invertX ? -1 : 1), 0)}
                                         onPressEnd={() => stopIPCam(true, false)}
                                         aria-label="Pan right"
                                     >
@@ -202,7 +223,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                     isIconOnly
                                     size="lg"
                                     variant="flat"
-                                    onPressStart={() => moveIPCam(0, -speed * (invertY ? -1 : 1))}
+                                    onPressStart={() => moveIPCam(0, -moveSpeed * (invertY ? -1 : 1))}
                                     onPressEnd={() => stopIPCam(true, false)}
                                     aria-label="Tilt down"
                                 >
@@ -212,6 +233,20 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                         </div>
                     )
                 }
+                <div>
+                    <Joystick className="!rounded-2xl"
+                              baseRadius={zoomJoystickSettings.baseRadius}
+                              insideMode={zoomJoystickSettings.insideMode}
+                              throttle={zoomJoystickSettings.throttleMS}
+                              renderArrows={{
+                                  // Hide left and right arrows
+                                  Left: () => <div/>,
+                                  Right: () => <div/>
+                              }}
+                              lockX={true}
+                              onChange={(val) => handleZoomJoystickUpdate(val)}
+                    />
+                </div>
             </CardBody>
         </Card>
     )
