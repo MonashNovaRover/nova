@@ -1,9 +1,11 @@
-import {Card, CardBody, CardHeader, CardProps, Select, SelectItem} from "@heroui/react";
+import {Button, Card, CardBody, CardHeader, CardProps, NumberInput, Select, SelectItem, Switch} from "@heroui/react";
 import {useBifrost} from "../../../../redux/actions/bifrost/useBifrostAction";
 import {RosService} from "../../../../ros/services/rosService.ts";
 
 import Joystick, {IJoystickChangeValue} from 'rc-joystick';
-import React, {useState} from "react";
+import React, {useCallback, useState} from "react";
+import {ChevronDown, ChevronLeft, ChevronRight, ChevronUp} from "react-feather";
+import {Stop} from "react-bootstrap-icons";
 
 // Properties for the IPCamJoystickWidget component
 export interface IIPCamJoystickWidgetProps extends CardProps {
@@ -25,10 +27,18 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     }
 
     const [inputMethod, setInputMethod] = useState("joystick")
+    const [speed, setSpeed] = useState<number>(1)
+    const [invertX, setInvertX] = useState<boolean>(true)
+    const [invertY, setInvertY] = useState<boolean>(false)
 
     const moveIPCam = (x: number, y: number) => bifrostMoveIPCam.callService({
         velocity: [x, y]
     });
+
+    const stopIPCam = (panTilt: boolean, zoom: boolean) => bifrostStopIPCam.callService({
+        stop_pan_tilt: panTilt,
+        stop_zoom: zoom
+    })
 
     const handleJoystickUpdate = (val: IJoystickChangeValue) => {
         const {distance, angle} = val
@@ -44,17 +54,71 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
         //TODO: Also make the throttle value a constant
     }
 
+    const handleKeyDown = useCallback(
+        (e: React.KeyboardEvent<HTMLDivElement>) => {
+            if (e.repeat) return;
+
+            const invertMultiplierX: number = invertX ? -1 : 1
+            const invertMultiplierY: number = invertY ? -1 : 1
+
+            switch (e.key) {
+                case "ArrowUp":
+                    e.preventDefault();
+                    moveIPCam(0, speed * invertMultiplierY);
+                    break;
+                case "ArrowDown":
+                    e.preventDefault();
+                    moveIPCam(0, -speed * invertMultiplierY);
+                    break;
+                case "ArrowLeft":
+                    e.preventDefault();
+                    moveIPCam(-speed * invertMultiplierX, 0);
+                    break;
+                case "ArrowRight":
+                    e.preventDefault();
+                    moveIPCam(speed * invertMultiplierX, 0);
+                    break;
+                case "s":
+                    e.preventDefault();
+                    stopIPCam(true, true);
+                    break;
+            }
+        },
+        [moveIPCam, stopIPCam, invertX, invertY, speed]
+    );
+
     return (
         <Card className="no-scroll" {...props}>
             <CardHeader className="gap-3">
                 <span>IP Camera Control</span>
-                <Select className="w-32" label="Control type" defaultSelectedKeys={[inputMethod]}
+                <Select className="w-32"
+                        label="Control type"
+                        defaultSelectedKeys={[inputMethod]}
+                        disallowEmptySelection={true}
                         onChange={(e) => setInputMethod(e.target.value)}>
                     <SelectItem key="joystick">Joystick</SelectItem>
                     <SelectItem key="dpad">D-Pad</SelectItem>
                 </Select>
             </CardHeader>
             <CardBody>
+                <Switch
+                    size="sm"
+                    isSelected={invertX}
+                    onChange={() => {
+                        setInvertX(!invertX)
+                    }}
+                >
+                    Invert x-axis
+                </Switch>
+                <Switch
+                    size="sm"
+                    isSelected={invertY}
+                    onChange={() => {
+                        setInvertY(!invertY)
+                    }}
+                >
+                    Invert y-axis
+                </Switch>
                 {
                     inputMethod == "joystick" && (
                         <div className="relative m-8">
@@ -67,8 +131,84 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                 }
                 {
                     inputMethod == "dpad" && (
-                        <div className="relative m-8">
-                            I am a dpad
+                        <div>
+                            <NumberInput
+                                label="Speed (between 0 and 1)"
+                                size="sm"
+                                minValue={0}
+                                maxValue={1}
+                                step={0.01}
+                                defaultValue={speed}
+                                onValueChange={setSpeed}
+                            />
+                            <div
+                                tabIndex={0}
+                                onKeyDown={handleKeyDown}
+                                onKeyUp={() => stopIPCam(true, false)}
+                                className="flex flex-col items-center gap-2 outline-none focus:ring-2 focus:ring-primary rounded-lg p-2"
+                            >
+                                {/* Up button */}
+                                <Button
+                                    isIconOnly
+                                    size="lg"
+                                    variant="flat"
+                                    onPressStart={() => moveIPCam(0, speed * (invertY ? -1 : 1))}
+                                    onPressEnd={() => stopIPCam(true, false)}
+                                    aria-label="Tilt up"
+                                >
+                                    <ChevronUp size={28}/>
+                                </Button>
+
+                                {/* Left, center, Right row */}
+                                <div className="flex flex-row items-center gap-2">
+                                    <Button
+                                        isIconOnly
+                                        size="lg"
+                                        variant="flat"
+                                        onPressStart={() => moveIPCam(-speed * (invertX ? -1 : 1), 0)}
+                                        onPressEnd={() => stopIPCam(true, false)}
+                                        aria-label="Pan left"
+                                    >
+                                        <ChevronLeft size={28}/>
+                                    </Button>
+
+                                    {/* Center indicator */}
+                                    <div className="w-12 h-12 flex items-center justify-center">
+                                        <Button
+                                            isIconOnly
+                                            size="lg"
+                                            variant="flat"
+                                            onPress={() => stopIPCam(true, false)}
+                                            aria-label="Stop"
+                                        >
+                                            <Stop size={28}/>
+                                        </Button>
+                                    </div>
+
+                                    <Button
+                                        isIconOnly
+                                        size="lg"
+                                        variant="flat"
+                                        onPressStart={() => moveIPCam(speed * (invertX ? -1 : 1), 0)}
+                                        onPressEnd={() => stopIPCam(true, false)}
+                                        aria-label="Pan right"
+                                    >
+                                        <ChevronRight size={28}/>
+                                    </Button>
+                                </div>
+
+                                {/* Down button */}
+                                <Button
+                                    isIconOnly
+                                    size="lg"
+                                    variant="flat"
+                                    onPressStart={() => moveIPCam(0, -speed * (invertY ? -1 : 1))}
+                                    onPressEnd={() => stopIPCam(true, false)}
+                                    aria-label="Tilt down"
+                                >
+                                    <ChevronDown size={28}/>
+                                </Button>
+                            </div>
                         </div>
                     )
                 }
