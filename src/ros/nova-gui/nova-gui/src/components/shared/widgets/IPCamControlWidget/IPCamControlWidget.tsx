@@ -38,6 +38,16 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     const [prevMoveVelocity, setPrevMoveVelocity] = useState<number[]>([0, 0])
     const [prevZoomVelocity, setPrevZoomVelocity] = useState<number>(0)
 
+    // How many decimal places movement velocities should be rounded.
+    // This prevents stop-starting of camera movement due to new ONVIF calls with minute changes in velocity + ROS spam
+    // when in reality the high precisions are unlikely to lead to perceivable velocity change due to hardware limits
+    const velocityPrecision = 1
+
+    const roundVelocity = (velocity: number) => {
+        const multiplier = 10 ** velocityPrecision
+        return Math.round(velocity * multiplier) / multiplier;
+    }
+
     const moveIPCam = useCallback((x: number, y: number) => bifrostMoveIPCam.callService({
         velocity: [x, y]
     }), [bifrostMoveIPCam]);
@@ -58,30 +68,28 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
         const invertMultiplierX: number = invertX ? -1 : 1
         const invertMultiplierY: number = invertY ? -1 : 1
 
-        console.log(round(1.0111, 2))
-
         const xVelocity = invertMultiplierX * (normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0)
         const yVelocity = invertMultiplierY * (normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0)
 
-        if (prevMoveVelocity[0] == xVelocity && prevMoveVelocity[1] == yVelocity) {
+        const roundedXVelocity = roundVelocity(xVelocity)
+        const roundedYVelocity = roundVelocity(yVelocity)
+
+        if (prevMoveVelocity[0] == roundedXVelocity && prevMoveVelocity[1] == roundedYVelocity) {
             return
         }
 
         moveIPCam(
-            xVelocity,
-            yVelocity
+            roundedXVelocity,
+            roundedYVelocity
         )
 
-        setPrevMoveVelocity([xVelocity, yVelocity])
-
-        //TODO: Also maybe round values up to a point so slight movements does not cause it to jitter every throttle value
-        //TODO: Also make the throttle value a constant
+        setPrevMoveVelocity([roundedXVelocity, roundedYVelocity])
     }
 
     const handleZoomJoystickUpdate = (val: IJoystickChangeValue) => {
         const {distance, angle} = val
         const normalDistance = Math.min(1, Math.max(0, distance / zoomJoystickSettings.baseRadius))
-        const velocity = normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0
+        const velocity = roundVelocity(normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0)
 
         if (prevZoomVelocity == velocity) {
             return
@@ -189,7 +197,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                         size="sm"
                                         minValue={0}
                                         maxValue={1}
-                                        step={0.01}
+                                        step={1 / 10 ** velocityPrecision}
                                         defaultValue={moveSpeed}
                                         onValueChange={setMoveSpeed}
                                     />
