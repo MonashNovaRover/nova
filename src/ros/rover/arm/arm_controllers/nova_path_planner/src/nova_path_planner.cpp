@@ -228,6 +228,10 @@ controller_interface::CallbackReturn NovaPathPlanner::on_configure(const rclcpp_
         logger, "Joint '%s' min_position must be < max_position.", joint_name.c_str());
       return controller_interface::CallbackReturn::ERROR;
     }
+    if (!(it->second.max_velocity > 0.0)) {
+      RCLCPP_ERROR(logger, "Joint '%s' max_velocity must be > 0.", joint_name.c_str());
+      return controller_interface::CallbackReturn::ERROR;
+    }
     max_joint_velocities.push_back(it->second.max_velocity);
   }
 
@@ -627,9 +631,13 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath>
 double NovaPathPlanner::get_max_joint_time(const std::vector<double> & start, const std::vector<double> & end, const double scale) const
 {
   assert(start.size() == end.size() && start.size() == max_joint_velocities.size());
+  // smoothstep peaks at 1.5x the average velocity, so scale the duration by the same amount to account for it
+  constexpr double smoothstep_peak_to_average = 1.5;
   double max_time = 0.0;
   for (std::size_t i = 0; i < start.size(); ++i) {
-    max_time = std::max(max_time, std::abs(end[i] - start[i]) / (scale * max_joint_velocities[i]));
+    max_time = std::max(
+      max_time,
+      smoothstep_peak_to_average * std::abs(end[i] - start[i]) / (scale * max_joint_velocities[i]));
   }
   return max_time;
 }
