@@ -22,13 +22,12 @@ in
     services.fstrim.enable = lib.mkDefault true;
 
     # Faster CPU scheduler
-    services.scx = {
+    services.scx-loader = {
       enable = lib.mkDefault true;
-      scheduler = lib.mkDefault "scx_lavd";
-      extraArgs = lib.mkDefault [
-        "--autopower"
-      ];
-      package = lib.mkDefault pkgs.scx.rustscheds;
+      config = {
+        default_sched = lib.mkDefault "scx_cosmos";
+      };
+      schedsPackages = lib.mkDefault [ pkgs.scx.rustscheds ];
     };
 
     # Deprioritzes the nix daemon, increasing responsiveness for laptop

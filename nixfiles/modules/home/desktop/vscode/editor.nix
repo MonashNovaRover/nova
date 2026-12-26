@@ -6,9 +6,6 @@ in
 {
   config = lib.mkIf cfg.enable {
     programs.vscode.profiles.default = {
-      extensions = with pkgs.vscode-extensions; [
-        github.copilot-chat
-      ];
 
       userSettings = {
         "workbench.startupEditor" = "none";
