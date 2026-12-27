@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
-import { RootState } from "../../../redux/RootState.ts";
+import { RootState } from "../../../../redux/RootState.ts";
 
 import toast from "react-hot-toast";
 

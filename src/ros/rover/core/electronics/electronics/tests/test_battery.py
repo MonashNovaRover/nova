@@ -41,8 +41,8 @@ class BatteryTest (Node):
     CURRENT_MIN_PARAM = "current_min"       # Minimum current value
     CURRENT_MAX_PARAM = "current_max"       # Maximum current value
 
-    VOLTAGE_SPEED = 0.05
-    CURRENT_SPEED = 0.2
+    VOLTAGE_SPEED_PARAM = "voltage_speed"         # Rate of change of voltage per second
+    CURRENT_SPEED_PARAM = "current_speed"
 
     #VOLTAGE VALUES from: https://app.notion.com/p/Power-0f111c7f19ae4aa0a42b23bc5d48710a?source=copy_link
     FULLY_CHARGED_VOLTAGE = 33.6 
@@ -65,6 +65,12 @@ class BatteryTest (Node):
 
         self.declare_parameter(self.CURRENT_MIN_PARAM, -5.0)
         self.declare_parameter(self.CURRENT_MAX_PARAM, 0.0)
+
+        self.declare_parameter(self.VOLTAGE_SPEED_PARAM, 0.05)
+        self.declare_parameter(self.CURRENT_SPEED_PARAM, 0.2)
+
+        self.voltage_speed = self.get_parameter(self.VOLTAGE_SPEED_PARAM).value
+        self.current_speed = self.get_parameter(self.CURRENT_SPEED_PARAM).value
 
         print("Initialising ROS Battery Tester")
         
@@ -123,7 +129,7 @@ class BatteryTest (Node):
         target = getattr(self, name + "_target")
         flag = getattr(self, name + "_flag")
 
-        speed = getattr(self, name.upper() + "_SPEED")
+        speed = getattr(self, name + "_speed")
 
         minimum = self.get_parameter(name + "_min").value
         maximum = self.get_parameter(name + "_max").value

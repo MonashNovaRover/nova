@@ -10,7 +10,7 @@ import { RosTopic } from "../../../ros/topics/rosTopic.ts";
 import { useBifrost } from "../../../redux/actions/bifrost/useBifrostAction.ts";
 
 import { BatteryModal } from "./BatteryModal.tsx";
-import { useBatteryPopUp } from "./useBatteryPopUp.tsx";
+import { useBatteryPopUp } from "./hooks/useBatteryPopUp.tsx";
 
 import BatteryGauge from 'react-battery-gauge'
 

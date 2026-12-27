@@ -1,19 +1,22 @@
 import { Modal, ModalBody, ModalContent, ModalHeader, Tab, Tabs } from "@heroui/react";
-
-// import { useEffect } from "react";
 import { useSelector } from "react-redux";
 import type { RootState } from "../../../redux/RootState";
 import { useUIActions } from "../../../redux/actions/useUIActions.ts";
 
-import BatteryChart, { BatteryChartType } from "./BatteryChart.tsx";
+
+import BatteryChart from "./BatteryChart.tsx";
+import { BatteryChartType } from "./BatteryTypes.tsx";
+import { useBatteryData } from "./hooks/useBatteryData.tsx";
 
 export const BatteryModal = () => {
 
-    const uiActions = useUIActions();
+    const {
+        seriesData,
+        resetAllTimescale,
+        resetTimescale
+    } = useBatteryData();
 
-    const batteryStatus = useSelector(
-        (state:RootState) => state.batteryStore
-    );
+    const uiActions = useUIActions();
 
     const modalOpen = useSelector(
         (state: RootState) => state.uiState.batteryModalOpen
@@ -42,13 +45,25 @@ export const BatteryModal = () => {
                         }}
                     >
                         <Tab title = "Percentage">                            
-                            <BatteryChart chartType={BatteryChartType.PERCENTAGE} />
+                            <BatteryChart 
+                                chartType={BatteryChartType.PERCENTAGE}
+                                seriesData={seriesData}
+                                resetAllTimescale={resetAllTimescale}
+                                resetTimescale={resetTimescale} />
                         </Tab>
                         <Tab title = "Voltage">                            
-                            <BatteryChart chartType={BatteryChartType.VOLTAGE} />
+                            <BatteryChart 
+                                chartType={BatteryChartType.VOLTAGE} 
+                                seriesData={seriesData} 
+                                resetAllTimescale={resetAllTimescale}
+                                resetTimescale={resetTimescale} />
                         </Tab>
                         <Tab title = "Current">                            
-                            <BatteryChart chartType={BatteryChartType.CURRENT} />
+                            <BatteryChart 
+                                chartType={BatteryChartType.CURRENT} 
+                                seriesData={seriesData} 
+                                resetAllTimescale={resetAllTimescale}
+                                resetTimescale={resetTimescale} />
                         </Tab>
                     </Tabs>
                 </ModalBody>

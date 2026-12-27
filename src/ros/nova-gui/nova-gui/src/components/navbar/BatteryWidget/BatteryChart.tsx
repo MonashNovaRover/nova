@@ -1,29 +1,13 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useRef, useMemo, useCallback } from "react";
 import { Button } from "@heroui/react";
-
-import { useSelector } from "react-redux";
-import { RootState } from "../../../redux/RootState.ts";
 
 import ReactECharts from "echarts-for-react";
 import { Download } from "react-feather";
 
-export enum BatteryChartType {
-    PERCENTAGE = "Percentage",
-    VOLTAGE = "Voltage",
-    CURRENT = "Current"
-}
+import { BatteryChartType, TypeConfig, ChartData } from "./BatteryTypes.tsx";
 
-interface TypeConfig {
-    label: string;
-    unit: string;
-    field: "percentage" | "voltage" | "current";
-    multiplier: number;
-    min?: number;
-    max?: number;
-    interval?: number;
-    visualMap?: object;
-    colour?: string;
-}
+
+
 
 
 // Chart configuration
@@ -103,7 +87,6 @@ const chartTypeConfig: Record<BatteryChartType, TypeConfig> = {
         label: "Percentage",
         unit: "%",
         field: "percentage",
-        multiplier: 1,
         min: 0,
         max: 100,
         interval: 20,
@@ -113,64 +96,34 @@ const chartTypeConfig: Record<BatteryChartType, TypeConfig> = {
         label: "Voltage",
         unit: "V",
         field: "voltage",
-        multiplier: 1,
         colour: "#d3125f",
     },
     [BatteryChartType.CURRENT]: {
         label: "Current",
         unit: "A",
         field: "current",
-        multiplier: -1,
         colour: "#d3125f",
     },
 } as const;
 
 
-const BatteryChart = ({ chartType }: { chartType: BatteryChartType }) => {
-
+const BatteryChart = ({ chartType, seriesData, resetAllTimescale, resetTimescale }: {
+    chartType: BatteryChartType;
+    seriesData: ChartData;
+    resetAllTimescale: () => void;
+    resetTimescale: (chartType: BatteryChartType) => void;
+}) => {
     const selectedConfig = chartTypeConfig[chartType];
 
-    const [seriesData, setSeriesData] = useState({
-        time: [] as number[],
-        value: [] as number[],
-    });
-
-    //'refresh' battery state.
-    const batteryStatus = useSelector(
-        (state:RootState) => state.batteryStore
-    );
-
-    const addPoint = (currentData: number[], newValue: number) => {
-        return [...currentData, newValue];
-    };
-
-    const startTime = useRef<number | null>(null);
-
-    //Update existing data
-    useEffect(() => {
-        if (batteryStatus && batteryStatus.header.stamp) {
-            
-            const timestamp =
-                batteryStatus.header.stamp.sec * 1000 +
-                batteryStatus.header.stamp.nanosec / 1e6;
-
-            if (startTime.current === null) {
-                startTime.current = timestamp;
-            }
-
-            const elapsedTime = (timestamp - startTime.current) / 1000; // Convert to seconds
-
-            setSeriesData((allData) => ({
-                time: addPoint(allData.time, elapsedTime),
-                value: addPoint(allData.value, batteryStatus[selectedConfig.field] * selectedConfig.multiplier),
-            }));
-        } else return;
-    }, [batteryStatus]);
-
     const chartRef = useRef<ReactECharts>(null);
+    
+    const selectedData = seriesData[selectedConfig.field];
 
+    const latestValue =
+        selectedData.value[selectedData.value.length - 1] ?? 0;
+    
     const chartOption = useMemo(() => {
-        const data = seriesData.time.map((time, index) => [time, seriesData.value[index]]);
+        const data = selectedData.time.map((time, index) => [time, selectedData.value[index]]);
 
         return {
             ...chartConfig,
@@ -208,29 +161,27 @@ const BatteryChart = ({ chartType }: { chartType: BatteryChartType }) => {
             });
             const link = document.createElement("a");
             link.href = url;
-            link.download = `battery-percentage-${Date.now()}.png`;
+            link.download = `battery-${selectedConfig.field}-${Date.now()}.png`;
             link.click();
         } else return;
     }, []);
-
-    const resetTimescale = () => {
-        setSeriesData({ time: [], value: [] });
-        startTime.current = null;
-    }
 
     return (
         <>
             <div className="flex items-center justify-between mb-4">
                 <p className="text-lg font-medium">
-                    {selectedConfig.label}: {(batteryStatus[selectedConfig.field] * selectedConfig.multiplier).toFixed(2)} {selectedConfig.unit}
+                    {selectedConfig.label}: {(latestValue).toFixed(2)} {selectedConfig.unit}
                 </p>
 
                 <div className="flex items-center gap-2">
                     <Button size="sm" variant="flat" isIconOnly onPress={exportChart}>
                         <Download size={16} />
                     </Button>
-                    <Button size="sm" variant="flat" onPress={resetTimescale}>
-                        Reset timescale
+                    <Button size="sm" variant="flat" onPress={() => resetTimescale(chartType)}>
+                        Reset {selectedConfig.label} timescale
+                    </Button>
+                    <Button size="sm" variant="flat" onPress={resetAllTimescale}>
+                        Reset all timescales
                     </Button>
                 </div>
             </div>
