@@ -41,6 +41,7 @@ export enum CameraSerials {
   SCIENCE_POWER_CYCLE = "power_cycle",
   SCIENCE_COMBINED = "science_combined",
   ARM_TELEMETRY = "arm_telemetry",
+  IP_CAM_CONTROL = "ip_cam_control",
 
   MAST_FISHEYE = "mast_fisheye",
   MAST_BELLY = "mast_belly",
@@ -239,7 +240,7 @@ const autoCams = [
 
 export const post_landing_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...mastCams, ...armCams, ...driveCams],
+    cameraSerials: [...mastCams, ...armCams, ...driveCams, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
   },
   {
@@ -254,7 +255,7 @@ export const post_landing_views: CameraViewConfig[] = [
 
 export const urc_equipment_servicing_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...urcArmCams.slice(0,8), ...driveCams, urcArmCams[urcArmCams.length - 1]],
+    cameraSerials: [...urcArmCams.slice(0,8), ...driveCams, urcArmCams[urcArmCams.length - 1], CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
   },
   {
@@ -269,7 +270,7 @@ export const urc_equipment_servicing_views: CameraViewConfig[] = [
 
 export const urc_delivery_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...urcArmCams.slice(0,3), urcArmCams[7], ...urcArmCams.slice(4,6), urcArmCams[6], urcArmCams[8], ...driveCams.slice(0, 2), CameraSerials.ARM_TELEMETRY, urcArmCams[3], CameraSerials.DRIVE_CONTROL],
+    cameraSerials: [...urcArmCams.slice(0,3), urcArmCams[7], ...urcArmCams.slice(4,6), urcArmCams[6], urcArmCams[8], ...driveCams.slice(0, 2), CameraSerials.ARM_TELEMETRY, urcArmCams[3], CameraSerials.DRIVE_CONTROL, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
   },
   {
@@ -284,7 +285,7 @@ export const urc_delivery_views: CameraViewConfig[] = [
 
 export const excavation_and_construction_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...mastCams, ...ecCams, ...driveCams],
+    cameraSerials: [...mastCams, ...ecCams, ...driveCams, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
   },
   {
@@ -299,7 +300,7 @@ export const excavation_and_construction_views: CameraViewConfig[] = [
 
 export const space_resources_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...mastCams, ...arcScienceCams, ...driveCams, CameraSerials.SITE_SELECT, CameraSerials.SCIENCE_POWER_CYCLE, CameraSerials.ARC_ACTIVATED_NODES],
+    cameraSerials: [...mastCams, ...arcScienceCams, ...driveCams, CameraSerials.SITE_SELECT, CameraSerials.SCIENCE_POWER_CYCLE, CameraSerials.ARC_ACTIVATED_NODES, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
   },
   {
@@ -314,7 +315,7 @@ export const space_resources_views: CameraViewConfig[] = [
 
 export const autonomous_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...mastCams, ...driveCams],
+    cameraSerials: [...mastCams, ...driveCams, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
   },
   {
@@ -325,7 +326,7 @@ export const autonomous_views: CameraViewConfig[] = [
 
 export const urc_autonomous_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...autoCams, ...driveCams],
+    cameraSerials: [...autoCams, ...driveCams, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
   },
   {
@@ -336,17 +337,17 @@ export const urc_autonomous_views: CameraViewConfig[] = [
 
 export const urc_science_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...mastCams.slice(1, 4), ...urcScienceCams[0], ...urcScienceCams[1],  ...driveCams.slice(0, 2), CameraSerials.URC_ACTIVATED_NODES, CameraSerials.URC_SCIENCE_AUGER_DEPTH_SENSORS, CameraSerials.DRIVE_CONTROL],
+    cameraSerials: [...mastCams.slice(1, 4), ...urcScienceCams[0], ...urcScienceCams[1],  ...driveCams.slice(0, 2), CameraSerials.URC_ACTIVATED_NODES, CameraSerials.URC_SCIENCE_AUGER_DEPTH_SENSORS, CameraSerials.DRIVE_CONTROL, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "All Cams",
     serialPresetGroups: urcSciencePresetGroups,
   },
   {
-    cameraSerials: [CameraSerials.MAST_FORWARD, CameraSerials.MAST_ARM_STOW, ...urcScienceCams[0], CameraSerials.URC_SCIENCE_LITMUS, ...driveCams.slice(0, 2), CameraSerials.URC_ACTIVATED_NODES, CameraSerials.URC_SCIENCE_AUGER_DEPTH_SENSORS, CameraSerials.DRIVE_CONTROL],
+    cameraSerials: [CameraSerials.MAST_FORWARD, CameraSerials.MAST_ARM_STOW, ...urcScienceCams[0], CameraSerials.URC_SCIENCE_LITMUS, ...driveCams.slice(0, 2), CameraSerials.URC_ACTIVATED_NODES, CameraSerials.URC_SCIENCE_AUGER_DEPTH_SENSORS, CameraSerials.DRIVE_CONTROL, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "Site Analysis",
     serialPresetGroups: urcSciencePresetGroups,
   },
   {
-    cameraSerials: [...mastCams.slice(3, 4), CameraSerials.URC_SCIENCE_CACHE_LEFT, CameraSerials.URC_SCIENCE_CACHE_RIGHT, ...urcScienceCams[1],  ...driveCams.slice(0, 2), CameraSerials.URC_ACTIVATED_NODES, CameraSerials.DRIVE_CONTROL],
+    cameraSerials: [...mastCams.slice(3, 4), CameraSerials.URC_SCIENCE_CACHE_LEFT, CameraSerials.URC_SCIENCE_CACHE_RIGHT, ...urcScienceCams[1],  ...driveCams.slice(0, 2), CameraSerials.URC_ACTIVATED_NODES, CameraSerials.DRIVE_CONTROL, CameraSerials.IP_CAM_CONTROL],
     viewTitle: "Vis Spec",
     serialPresetGroups: urcSciencePresetGroups,
   }

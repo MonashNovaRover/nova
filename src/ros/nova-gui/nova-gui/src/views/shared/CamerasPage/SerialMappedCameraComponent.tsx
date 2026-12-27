@@ -10,6 +10,7 @@ import DriveCameraComponent from "../../../components/cameras/CameraComponent/sp
 import WheelTelemetryCameraComponent
   from "../../../components/cameras/CameraComponent/special/WheelTelemetryCameraComponent.tsx";
 import SiteSelectCameraComponent from "../../../components/cameras/CameraComponent/special/SiteSelectCameraComponent.tsx";
+import IPCamControlCameraComponent from "../../../components/cameras/CameraComponent/special/IPCamControlCameraComponent.tsx"
 import DepthSensor
   from "../../../components/cameras/CameraComponent/special/DepthSensorCameraComponent.tsx";
 import MicroscopeScaleOverlayedCameraComponent
@@ -35,6 +36,7 @@ export const cameraSerialToComponentMap: { [k: string]: FC<BaseCameraComponentPr
   [CameraSerials.DRIVE_TELEMETRY]: DriveCameraComponent,
   [CameraSerials.DRIVE_CONTROL]: DriveControlCameraComponent,
   [CameraSerials.SITE_SELECT]: SiteSelectCameraComponent,
+  [CameraSerials.IP_CAM_CONTROL]: IPCamControlCameraComponent,
   [CameraSerials.URC_ACTIVATED_NODES]: ActivatedNodesCameraComponent(URCActivatedNodeConfig),
   [CameraSerials.URC_SCIENCE_AUGER_DEPTH_SENSORS]: DepthSensor(true),
   [CameraSerials.SCIENCE_MICROSCOPE]: MicroscopeScaleOverlayedCameraComponent,
