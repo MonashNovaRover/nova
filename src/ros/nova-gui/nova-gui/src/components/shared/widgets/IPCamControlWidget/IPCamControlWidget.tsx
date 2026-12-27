@@ -21,14 +21,14 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
     const moveJoystickSettings = {
         baseRadius: 75,
         insideMode: false,
-        throttleMS: 500
+        throttleMS: 100
     }
 
     // The logic in handleZoomJoystickUpdate assumes insideMode is false! Please keep this in mind when modifying.
     const zoomJoystickSettings = {
         baseRadius: 50,
         insideMode: false,
-        throttleMS: 500
+        throttleMS: 100
     }
 
     const [inputMethod, setInputMethod] = useState("joystick")
@@ -40,8 +40,8 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
 
     // How many decimal places movement velocities should be rounded.
     // This prevents stop-starting of camera movement due to new ONVIF calls with minute changes in velocity + ROS spam
-    // when in reality the high precisions are unlikely to lead to perceivable velocity change due to hardware limits
-    const velocityPrecision = 1
+    // when in reality the high precisions may be unlikely to lead to perceivable velocity change due to hardware limits
+    const velocityPrecision = 2
 
     const roundVelocity = (velocity: number) => {
         const multiplier = 10 ** velocityPrecision
