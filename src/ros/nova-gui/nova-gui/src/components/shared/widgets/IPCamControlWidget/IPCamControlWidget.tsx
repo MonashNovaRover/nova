@@ -11,7 +11,6 @@ import {
     NumberInput,
     Select,
     SelectItem,
-    Switch,
     Tooltip
 } from "@heroui/react";
 import {useBifrost} from "../../../../redux/actions/bifrost/useBifrostAction";
@@ -172,8 +171,9 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
 
             if (movementKeys.includes(e.key)) stopIPCam(true, false);
             if (zoomKeys.includes(e.key)) stopIPCam(false, true);
-        }
-    )
+        },
+        [stopIPCam]
+    );
 
     return (
         <Card className="no-scroll" {...props}>
