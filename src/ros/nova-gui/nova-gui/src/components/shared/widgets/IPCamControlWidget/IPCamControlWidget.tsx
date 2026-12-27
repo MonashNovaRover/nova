@@ -1,11 +1,26 @@
-import {Button, Card, CardBody, CardHeader, CardProps, NumberInput, Select, SelectItem, Switch} from "@heroui/react";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardProps,
+    Dropdown,
+    DropdownItem,
+    DropdownMenu,
+    DropdownTrigger,
+    NumberInput,
+    Select,
+    SelectItem,
+    Switch,
+    Tooltip
+} from "@heroui/react";
 import {useBifrost} from "../../../../redux/actions/bifrost/useBifrostAction";
 import {RosService} from "../../../../ros/services/rosService.ts";
 
 import Joystick, {IJoystickChangeValue} from 'rc-joystick';
 import React, {useCallback, useState} from "react";
-import {ChevronDown, ChevronLeft, ChevronRight, ChevronUp} from "react-feather";
-import {Stop} from "react-bootstrap-icons";
+import {Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp} from "react-feather";
+import {Joystick as JoyIcon, Dpad, Stop, SymmetryVertical} from "react-bootstrap-icons";
 
 // Properties for the IPCamJoystickWidget component
 export interface IIPCamJoystickWidgetProps extends CardProps {
@@ -162,46 +177,50 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
 
     return (
         <Card className="no-scroll" {...props}>
-            <CardHeader className="gap-3">
-                <span>IP Camera Control</span>
-            </CardHeader>
-            <CardBody>
-                <div className="flex flex-col gap-3">
-                    <div className="flex items-center gap-3">
-                        <Select
-                            className="flex-1"
-                            label="Control type"
-                            defaultSelectedKeys={[inputMethod]}
-                            disallowEmptySelection={true}
-                            onChange={(e) => setInputMethod(e.target.value)}>
-                            <SelectItem key="dpad">D-Pad</SelectItem>
-                            <SelectItem key="joystick">Joystick</SelectItem>
-                        </Select>
-                        <div className="flex flex-col items-center gap-1 w-fit columns-auto">
-                            <Switch
-                                size="sm"
-                                isSelected={invertX}
-                                onChange={() => {
-                                    setInvertX(!invertX)
-                                }}
+            <CardHeader className="flex flex-row gap-3 pb-0">
+                <span className="flex-1 shrink-[3]">IP Camera Control</span>
+                <Dropdown className="m-0" closeOnSelect={false}>
+                    <DropdownTrigger>
+                        <div>
+                            <Tooltip
+                                className="text-tiny text-default-500 rounded-md"
+                                content="Invert controls"
+                                placement="top"
                             >
-                                Invert x-axis
-                            </Switch>
-                            <Switch
-                                size="sm"
-                                isSelected={invertY}
-                                onChange={() => {
-                                    setInvertY(!invertY)
-                                }}
-                            >
-                                Invert y-axis
-                            </Switch>
+                                <Button
+                                    isIconOnly
+                                    size="sm"
+                                    variant="flat"
+                                    aria-label="Invert controls"
+                                    onPressStart={(e) => e.continuePropagation()}
+                                    onPressEnd={(e) => e.continuePropagation()}
+                                >
+                                    <SymmetryVertical/>
+                                </Button>
+                            </Tooltip>
                         </div>
-                    </div>
-                    {
-                        inputMethod == "dpad" && (
+                    </DropdownTrigger>
+                    <DropdownMenu aria-label="Invert controls menu">
+                        <DropdownItem key="xinvert" startContent={invertX ? <Check/> : <></>}
+                                      onPress={() => setInvertX(!invertX)}>
+                            Invert x-axis
+                        </DropdownItem>
+                        <DropdownItem key="yinvert" startContent={invertY ? <Check/> : <></>}
+                                      onPress={() => setInvertY(!invertY)}>
+                            Invert y-axis
+                        </DropdownItem>
+                    </DropdownMenu>
+                </Dropdown>
+                {
+                    inputMethod == "dpad" && (
+                        <Tooltip
+                            className="text-tiny text-default-500 rounded-md"
+                            content="Speed (between 0 and 1)"
+                            placement="top"
+                            offset={14}
+                        >
                             <NumberInput
-                                label="Speed (between 0 and 1)"
+                                className="min-w-16 w-16"
                                 size="sm"
                                 minValue={0}
                                 maxValue={1}
@@ -209,110 +228,120 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                                 defaultValue={speed}
                                 onValueChange={setSpeed}
                             />
+                        </Tooltip>
+                    )
+                }
+                <Select
+                    className="shrink-[2] w-32"
+                    size="sm"
+                    defaultSelectedKeys={[inputMethod]}
+                    startContent={inputMethod == "dpad" ? <Dpad/> : <JoyIcon/>}
+                    disallowEmptySelection={true}
+                    onChange={(e) => setInputMethod(e.target.value)}>
+                    <SelectItem key="dpad" startContent={<Dpad/>}>D-Pad</SelectItem>
+                    <SelectItem key="joystick" startContent={<JoyIcon/>}>Joystick</SelectItem>
+                </Select>
+            </CardHeader>
+            <CardBody>
+                <div
+                    className={`flex flex-row items-center justify-center gap-10 flex-wrap ${inputMethod == "dpad" ? "outline-none focus:ring-2 focus:ring-primary rounded-lg" : ""}`}
+                    tabIndex={inputMethod == "dpad" ? 0 : undefined}
+                    onKeyDown={inputMethod == "dpad" ? handleKeyDown : undefined}
+                    onKeyUp={inputMethod == "dpad" ? handleKeyUp : undefined}
+                >
+                    {
+                        inputMethod == "joystick" && (
+                            <Joystick baseRadius={moveJoystickSettings.baseRadius}
+                                      insideMode={moveJoystickSettings.insideMode}
+                                      throttle={moveJoystickSettings.throttleMS}
+                                      onChange={(val) => handleMoveJoystickUpdate(val)}
+                            />
                         )
                     }
-                    <div
-                        className={`flex flex-row items-center justify-center ${inputMethod == "dpad" ? "gap-10 outline-none focus:ring-2 focus:ring-primary rounded-lg p-8 mt-4" : "gap-2"}`}
-                        tabIndex={inputMethod == "dpad" ? 0 : undefined}
-                        onKeyDown={inputMethod == "dpad" ? handleKeyDown : undefined}
-                        onKeyUp={inputMethod == "dpad" ? handleKeyUp : undefined}
-                    >
-                        {
-                            inputMethod == "joystick" && (
-                                <div className="m-10 flex flex-col items-center">
-                                    <Joystick baseRadius={moveJoystickSettings.baseRadius}
-                                              insideMode={moveJoystickSettings.insideMode}
-                                              throttle={moveJoystickSettings.throttleMS}
-                                              onChange={(val) => handleMoveJoystickUpdate(val)}
-                                    />
-                                </div>
-                            )
-                        }
-                        {
-                            inputMethod == "dpad" && (
-                                <div className="flex flex-col items-center gap-2">
-                                    {/* Up button */}
+                    {
+                        inputMethod == "dpad" && (
+                            <div className="flex flex-col items-center gap-2">
+                                {/* Up button */}
+                                <Button
+                                    isIconOnly
+                                    size="lg"
+                                    variant="flat"
+                                    onPressStart={() => moveIPCam(0, speed * (invertY ? -1 : 1))}
+                                    onPressEnd={() => stopIPCam(true, false)}
+                                    aria-label="Tilt up"
+                                >
+                                    <ChevronUp size={28}/>
+                                </Button>
+
+                                {/* Left, center, Right row */}
+                                <div className="flex flex-row items-center gap-2">
                                     <Button
                                         isIconOnly
                                         size="lg"
                                         variant="flat"
-                                        onPressStart={() => moveIPCam(0, speed * (invertY ? -1 : 1))}
+                                        onPressStart={() => moveIPCam(-speed * (invertX ? -1 : 1), 0)}
                                         onPressEnd={() => stopIPCam(true, false)}
-                                        aria-label="Tilt up"
+                                        aria-label="Pan left"
                                     >
-                                        <ChevronUp size={28}/>
+                                        <ChevronLeft size={28}/>
                                     </Button>
 
-                                    {/* Left, center, Right row */}
-                                    <div className="flex flex-row items-center gap-2">
+                                    {/* Center indicator */}
+                                    <div className="w-12 h-12 flex items-center justify-center">
                                         <Button
                                             isIconOnly
                                             size="lg"
                                             variant="flat"
-                                            onPressStart={() => moveIPCam(-speed * (invertX ? -1 : 1), 0)}
-                                            onPressEnd={() => stopIPCam(true, false)}
-                                            aria-label="Pan left"
+                                            onPress={() => stopIPCam(true, false)}
+                                            aria-label="Stop"
                                         >
-                                            <ChevronLeft size={28}/>
-                                        </Button>
-
-                                        {/* Center indicator */}
-                                        <div className="w-12 h-12 flex items-center justify-center">
-                                            <Button
-                                                isIconOnly
-                                                size="lg"
-                                                variant="flat"
-                                                onPress={() => stopIPCam(true, false)}
-                                                aria-label="Stop"
-                                            >
-                                                <Stop size={28}/>
-                                            </Button>
-                                        </div>
-
-                                        <Button
-                                            isIconOnly
-                                            size="lg"
-                                            variant="flat"
-                                            onPressStart={() => moveIPCam(speed * (invertX ? -1 : 1), 0)}
-                                            onPressEnd={() => stopIPCam(true, false)}
-                                            aria-label="Pan right"
-                                        >
-                                            <ChevronRight size={28}/>
+                                            <Stop size={28}/>
                                         </Button>
                                     </div>
 
-                                    {/* Down button */}
                                     <Button
                                         isIconOnly
                                         size="lg"
                                         variant="flat"
-                                        onPressStart={() => moveIPCam(0, -speed * (invertY ? -1 : 1))}
+                                        onPressStart={() => moveIPCam(speed * (invertX ? -1 : 1), 0)}
                                         onPressEnd={() => stopIPCam(true, false)}
-                                        aria-label="Tilt down"
+                                        aria-label="Pan right"
                                     >
-                                        <ChevronDown size={28}/>
+                                        <ChevronRight size={28}/>
                                     </Button>
                                 </div>
-                            )
-                        }
-                        <div className="flex flex-col items-center gap-1">
-                            <Joystick className="!rounded-2xl"
-                                      baseRadius={zoomJoystickSettings.baseRadius}
-                                      insideMode={zoomJoystickSettings.insideMode}
-                                      throttle={zoomJoystickSettings.throttleMS}
-                                      // Removed due to visual bugs where other joysticks also lose left and right arrows
-                                      // despite not having renderArrows set. I have left this here in case it gets fixed
-                                      // upstream in the future, or in case anyone can improve my approach.
-                                      // renderArrows={{
-                                      //     // Hide left and right arrows
-                                      //     Left: () => <div/>,
-                                      //     Right: () => <div/>
-                                      // }}
-                                      lockX={true}
-                                      onChange={(val) => handleZoomJoystickUpdate(val)}
-                            />
-                            <span className="text-sm text-gray-4s00">Zoom</span>
-                        </div>
+
+                                {/* Down button */}
+                                <Button
+                                    isIconOnly
+                                    size="lg"
+                                    variant="flat"
+                                    onPressStart={() => moveIPCam(0, -speed * (invertY ? -1 : 1))}
+                                    onPressEnd={() => stopIPCam(true, false)}
+                                    aria-label="Tilt down"
+                                >
+                                    <ChevronDown size={28}/>
+                                </Button>
+                            </div>
+                        )
+                    }
+                    <div className="flex flex-col items-center gap-1">
+                        <Joystick className="!rounded-2xl"
+                                  baseRadius={zoomJoystickSettings.baseRadius}
+                                  insideMode={zoomJoystickSettings.insideMode}
+                                  throttle={zoomJoystickSettings.throttleMS}
+                                  // Removed due to visual bugs where other joysticks also lose left and right arrows
+                                  // despite not having renderArrows set. I have left this here in case it gets fixed
+                                  // upstream in the future, or in case anyone can improve my approach.
+                                  // renderArrows={{
+                                  //     // Hide left and right arrows
+                                  //     Left: () => <div/>,
+                                  //     Right: () => <div/>
+                                  // }}
+                                  lockX={true}
+                                  onChange={(val) => handleZoomJoystickUpdate(val)}
+                        />
+                        <span className="text-sm text-gray-400">Zoom</span>
                     </div>
                 </div>
             </CardBody>
