@@ -159,7 +159,7 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
                     break;
             }
         },
-        [moveIPCam, stopIPCam, invertX, invertY, speed]
+        [moveIPCam, stopIPCam, zoomIPCam, invertX, invertY, speed]
     );
 
     const handleKeyUp = useCallback(
