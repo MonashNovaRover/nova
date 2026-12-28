@@ -21,5 +21,5 @@
   ];
 
   # Modern XBOX controllers
-  hardware.xone.enable = true;
+  hardware.xone.enable = false;
 }
