@@ -82,42 +82,50 @@ const IPCamControlWidget: React.FC<IIPCamJoystickWidgetProps> = (props) => {
         {responseToast: false}), [bifrostStopIPCam]);
 
     const handleMoveJoystickUpdate = (val: IJoystickChangeValue) => {
-        const {distance, angle} = val
-        const normalDistance = Math.min(1, Math.max(0, distance / moveJoystickSettings.baseRadius))
+        const {distance, angle} = val;
+        const normalDistance = Math.min(1, Math.max(0, distance / moveJoystickSettings.baseRadius));
 
-        const invertMultiplierX: number = invertX ? -1 : 1
-        const invertMultiplierY: number = invertY ? -1 : 1
+        const invertMultiplierX: number = invertX ? -1 : 1;
+        const invertMultiplierY: number = invertY ? -1 : 1;
 
-        const xVelocity = invertMultiplierX * (normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0)
-        const yVelocity = invertMultiplierY * (normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0)
+        const xVelocity = invertMultiplierX * (normalDistance * Math.cos((angle || 0) * Math.PI / 180) || 0);
+        const yVelocity = invertMultiplierY * (normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0);
 
-        const roundedXVelocity = roundVelocity(xVelocity)
-        const roundedYVelocity = roundVelocity(yVelocity)
+        const roundedXVelocity = roundVelocity(xVelocity);
+        const roundedYVelocity = roundVelocity(yVelocity);
 
         if (prevMoveVelocity[0] == roundedXVelocity && prevMoveVelocity[1] == roundedYVelocity) {
-            return
+            return;
         }
 
-        moveIPCam(
-            roundedXVelocity,
-            roundedYVelocity
-        )
+        if (roundedXVelocity == 0 && roundedYVelocity == 0) {
+            stopIPCam(true, false);
+        } else {
+            moveIPCam(
+                roundedXVelocity,
+                roundedYVelocity
+            );
+        }
 
-        setPrevMoveVelocity([roundedXVelocity, roundedYVelocity])
+        setPrevMoveVelocity([roundedXVelocity, roundedYVelocity]);
     }
 
     const handleZoomJoystickUpdate = (val: IJoystickChangeValue) => {
-        const {distance, angle} = val
-        const normalDistance = Math.min(1, Math.max(0, distance / zoomJoystickSettings.baseRadius))
-        const velocity = roundVelocity(normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0)
+        const {distance, angle} = val;
+        const normalDistance = Math.min(1, Math.max(0, distance / zoomJoystickSettings.baseRadius));
+        const velocity = roundVelocity(normalDistance * Math.sin((angle || 0) * Math.PI / 180) || 0);
 
         if (prevZoomVelocity == velocity) {
-            return
+            return;
         }
 
-        zoomIPCam(velocity)
+        if (velocity == 0) {
+            stopIPCam(false, true);
+        } else {
+            zoomIPCam(velocity);
+        }
 
-        setPrevZoomVelocity(velocity)
+        setPrevZoomVelocity(velocity);
     }
 
     const handleKeyDown = useCallback(
