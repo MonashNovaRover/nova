@@ -102,7 +102,7 @@ class IPCameraController(Controller):
         """
         try:
             self.pantilt_velo_cmd.value = request.velocity
-            self.logger.info(f"Successfully processed move service request: velocity={request.velocity}")
+            self.logger.debug(f"Successfully processed move service request: velocity={request.velocity}")
             response.success = True
         except Exception as e:
             self.logger.error(f"An error occurred while trying to move IP camera: {e}")
@@ -120,7 +120,7 @@ class IPCameraController(Controller):
         """
         try:
             self.zoom_velo_cmd.value = request.velocity
-            self.logger.info(f"Successfully processed zoom service request: velocity={request.velocity}")
+            self.logger.debug(f"Successfully processed zoom service request: velocity={request.velocity}")
             response.success = True
         except Exception as e:
             self.logger.error(f"An error occurred while trying to zoom IP camera: {e}")
@@ -151,7 +151,7 @@ class IPCameraController(Controller):
                 else:
                     self.zoom_velo_cmd.value = 0
 
-            self.logger.info(f"Successfully processed stop request: PT={request.stop_pan_tilt}, Z={request.stop_zoom}")
+            self.logger.debug(f"Successfully processed stop request: PT={request.stop_pan_tilt}, Z={request.stop_zoom}")
             response.success = True
         except Exception as e:
             self.logger.error(f"An error occurred while trying to stop IP camera: {e}")
