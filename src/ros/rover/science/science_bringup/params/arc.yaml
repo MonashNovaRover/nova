@@ -89,7 +89,7 @@ auger:
       drill:
         can_id: 0x041
         max_effort: 0.75
-        reversed: true
+        reversed: false
 
 chute:
   ros__parameters:
