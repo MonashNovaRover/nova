@@ -1,4 +1,4 @@
-import { useRef, useMemo, useCallback } from "react";
+import { useRef, useCallback } from "react";
 import { Button } from "@heroui/react";
 
 import ReactECharts from "echarts-for-react";
@@ -122,33 +122,36 @@ const BatteryChart = ({ chartType, seriesData, resetAllTimescale, resetTimescale
     const latestValue =
         selectedData.value[selectedData.value.length - 1] ?? 0;
     
-    const chartOption = useMemo(() => {
-        const data = selectedData.time.map((time, index) => [time, selectedData.value[index]]);
 
-        return {
-            ...chartConfig,
-            yAxis: {
-                ...chartConfig.yAxis,
-                name: `${selectedConfig.label} (${selectedConfig.unit})`,
-                min: selectedConfig.min,
-                max: selectedConfig.max,
-                interval: selectedConfig.interval,
-            },
+    const chartOption = {
+        ...chartConfig,
+        yAxis: {
+            ...chartConfig.yAxis,
+            name: `${selectedConfig.label} (${selectedConfig.unit})`,
+            min: selectedConfig.min,
+            max: selectedConfig.max,
+            interval: selectedConfig.interval,
+        },
 
-            ...(selectedConfig.visualMap && {visualMap: selectedConfig.visualMap,
+        ...(selectedConfig.visualMap && {
+            visualMap: selectedConfig.visualMap,
+        }),
 
-            }),
-
-            series: [
-                {
-                    ...chartConfig.series,
-                    name: selectedConfig.label,
-                    lineStyle: { ...chartConfig.series.lineStyle, color: selectedConfig.colour },
-                    data,
+        series: [
+            {
+                ...chartConfig.series,
+                name: selectedConfig.label,
+                lineStyle: {
+                    ...chartConfig.series.lineStyle,
+                    color: selectedConfig.colour
                 },
-            ],
-        };
-    }, [seriesData, selectedConfig]);
+                data: selectedData.time.map((time, index) => [
+                    time,
+                    selectedData.value[index]
+                ]),
+            },
+        ],
+    };
 
     const exportChart = useCallback(() => {
         const chartInstance = chartRef.current?.getEchartsInstance?.();
@@ -164,7 +167,7 @@ const BatteryChart = ({ chartType, seriesData, resetAllTimescale, resetTimescale
             link.download = `battery-${selectedConfig.field}-${Date.now()}.png`;
             link.click();
         } else return;
-    }, []);
+    }, [selectedConfig.field]);
 
     return (
         <>
