@@ -5,7 +5,8 @@ Purpose: Track voltage and current status for ARCh power usage task
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 NODE: battery_state
 TOPICS:
-  - publisher: /battery_state [sensor_msgs/msg/BatteryState]
+  - /battery_state          [nova_interfaces/msg/BatteryStatus] [Published]
+  - /battery_test_input     [nova_interfaces/msg/BatteryStatus] [Subscribed, test mode only]
 SERVICES:
 	- service: None
 ACTIONS: None
@@ -36,6 +37,9 @@ import math
 import jcan
 
 class BatteryStateController(Controller):
+    
+    INITIAL_CHARGE_PARAM = "initial_charge"      # Initial battery charge (Ah)
+    
     def __init__(self, contexts: Contexts):
         super().__init__(contexts)
 
@@ -48,6 +52,8 @@ class BatteryStateController(Controller):
         self.percentage_state = None
 
         self.capacity = 8.0 #Ah
+
+        self.initial_charge = self.node.declare_parameter(self.INITIAL_CHARGE_PARAM, 8.0).value
         self.logger.info("BatteryStateController started.")
 
     def on_configure(self, command_interfaces, state_interfaces):
@@ -57,7 +63,7 @@ class BatteryStateController(Controller):
         #Assume charge state is equal to capacity state
         #TODO: This is a temporary solution until we can get charge state from the battery pack
         if self.charge_state is None:
-            self.charge_state = 8.0
+            self.charge_state = self.initial_charge
         
         self.logger.info("Getting state of current and voltage")
         return True
