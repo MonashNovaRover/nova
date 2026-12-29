@@ -66,8 +66,8 @@ class BatteryTest (Node):
         self.declare_parameter(self.CURRENT_MIN_PARAM, -5.0)
         self.declare_parameter(self.CURRENT_MAX_PARAM, 0.0)
 
-        self.declare_parameter(self.VOLTAGE_SPEED_PARAM, 0.05)
-        self.declare_parameter(self.CURRENT_SPEED_PARAM, 0.2)
+        self.declare_parameter(self.VOLTAGE_SPEED_PARAM, 0.2)
+        self.declare_parameter(self.CURRENT_SPEED_PARAM, 1)
 
         self.voltage_speed = self.get_parameter(self.VOLTAGE_SPEED_PARAM).value
         self.current_speed = self.get_parameter(self.CURRENT_SPEED_PARAM).value

@@ -65,7 +65,7 @@ class BatteryStateController(Controller):
     def on_update(self, now, period):
         """ 
         Purpose:    Publishes most recent battery voltage and current to /nova_interfaces/BatteryStatus.msg
-                    Calculate charge using Coulomb's Counting?
+                    Calculate charge using Coulomb's Counting
         """
         #BatteryState here is the ROS2 publisher node
         msg = BatteryStatus()
@@ -95,12 +95,12 @@ class BatteryStateController(Controller):
         """
         if not math.isnan(self.current_state.value):
 
-            seconds = period # 1e9  # Convert nanoseconds to seconds
+            seconds = period
 
             # Convert current from Amps to Coulombs
             current_coulombs = self.current_state.value * seconds
 
-            # Update charge state TODO: + if positive current = charging, - if negative current = discharging
+            # Update charge state 
             self.charge_state += current_coulombs / 3600.0 # Convert to Charge
             
             # Ensure charge state does not go below 0 or above its capacity
