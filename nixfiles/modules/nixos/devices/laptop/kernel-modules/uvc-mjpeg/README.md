@@ -20,14 +20,16 @@ There are 2 types of usb streaming. *Bulk* and *isochronous*. In bulk mode, the 
 
 ## Example OV5640
 
-Alternate setting	Packet size	Transactions	Bandwidth
-1	128 B	1	1.024 MB/s
-2	512 B	1	4.096 MB/s
-3	1024 B	1	8.192 MB/s
-4	768 B	2	12.288 MB/s
-5	1024 B	2	16.384 MB/s
-6	896 B	3	21.504 MB/s
-7	1024 B	3	24.576 MB/s
+| Alternate setting | Packet size | Transactions | Bandwidth |
+| :--- | :---: | :---: | ---: |
+| 1 | 128 B | 1 | 1.024 MB/s |
+| 2 | 512 B | 1 | 4.096 MB/s |
+| 3 | 1024 B | 1 | 8.192 MB/s |
+| 4 | 768 B | 2 | 12.288 MB/s |
+| 5 | 1024 B | 2 | 16.384 MB/s |
+| 6 | 896 B | 3 | 21.504 MB/s |
+| 7 | 1024 B | 3 | 24.576 MB/s |
+
 
 ## History
 The kernel may can override the camera's request and select a different alternate setting. There is an old uvcvideo out-of-tree patch that let the kernel select alternate settings based on bits-per-pixel. Because of jpeg's compression efficiency, 1 bpp will work for most cameras, and 2 bpp is guaranteed to work. This patch is completely vibe-coded to be modified to function at **bpp/1024**.
