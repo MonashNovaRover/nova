@@ -38,7 +38,7 @@ class AugerController(Controller):
         super().__init__(contexts)
         self.logger.info(f"AugerController -- I have been __init__ialized")
 
-        self.drill_direction = Direction.NEGATIVE
+        self.drill_direction = Direction.POSITIVE
         self.active = contexts[Activation]
 
         # Get inputs
