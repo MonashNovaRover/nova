@@ -628,18 +628,21 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath>
   RCLCPP_INFO(logger, "%s", result->message.c_str());
 }
 
-double NovaPathPlanner::get_max_joint_time(const std::vector<double> & start, const std::vector<double> & end, const double scale) const
+MotionProfile NovaPathPlanner::get_motion_profile(
+  const std::vector<double> & start,
+  const std::vector<double> & end,
+  const double scale) const
 {
   assert(start.size() == end.size() && start.size() == max_joint_velocities.size());
-  // smoothstep peaks at 1.5x the average velocity, so scale the duration by the same amount to account for it
-  constexpr double smoothstep_peak_to_average = 1.5;
-  double max_time = 0.0;
+  // velocity limits are peaks, so scale each joint's duration by how much the easing exceeds its average
+  double duration = 0.0;
   for (std::size_t i = 0; i < start.size(); ++i) {
-    max_time = std::max(
-      max_time,
-      smoothstep_peak_to_average * std::abs(end[i] - start[i]) / (scale * max_joint_velocities[i]));
+    duration = std::max(
+      duration,
+      MotionProfile::peak_to_average_velocity(easing) * std::abs(end[i] - start[i]) /
+      (scale * max_joint_velocities[i]));
   }
-  return max_time;
+  return MotionProfile{easing, duration};
 }
 
 bool NovaPathPlanner::try_get_pose_from_forward_kinematics(
@@ -678,35 +681,29 @@ bool NovaPathPlanner::generate_path(
 {
   const auto logger = get_node()->get_logger();
 
-  const Eigen::Isometry3d & handle0 = start;
-  const Eigen::Isometry3d handle1 = end;
-
   const double distance = (end.translation() - start.translation()).norm();
-  const double execution_time = distance / speed;
-  const double frequency = static_cast<double>(get_update_rate());
-  const int pose_count = std::max(2, static_cast<int>(std::floor(execution_time * frequency)) + 1);
-  const int pose_count_minus_one = pose_count - 1;
+  const MotionProfile motion_profile{easing, distance / speed};
+  const auto progress_samples = sample_progress(motion_profile, static_cast<double>(get_update_rate()));
 
   auto path = std::make_shared<PlannedPath>();
-  path->points.reserve(static_cast<std::size_t>(pose_count));
+  path->points.reserve(progress_samples.size());
 
   RCLCPP_INFO(
     logger,
-    "Generating %d path points for distance %.6fm and execution time %.6fs.",
-    pose_count,
+    "Generating %zu path points for distance %.6fm and execution time %.6fs.",
+    progress_samples.size(),
     distance,
-    execution_time);
+    motion_profile.duration);
 
-  for (int i = 0; i < pose_count; ++i) {
-    const double ik_t = static_cast<double>(i) / static_cast<double>(pose_count_minus_one);
-    const Eigen::Isometry3d pose = lerp3(start, handle0, handle1, end, ik_t);
+  for (const double s : progress_samples) {
+    const Eigen::Isometry3d pose = interpolate(start, end, s);
 
     auto ik_result = kinematics_->ik->get_position_ik(pose, last_pushed_pose, ik_solution_);
     if (!ik_result) {
       RCLCPP_ERROR(
         logger,
-        "Failed to find IK solution at t=%f: %s",
-        ik_t,
+        "Failed to find IK solution at s=%f: %s",
+        s,
         ik_result.error().format().c_str());
       return false;
     }
@@ -733,13 +730,13 @@ bool NovaPathPlanner::generate_path(
     if (!collision_result) {
       RCLCPP_ERROR(
         logger,
-        "Failed to check path collision at t=%f: %s",
-        ik_t,
+        "Failed to check path collision at s=%f: %s",
+        s,
         collision_result.error().format().c_str());
       return false;
     }
     if (*collision_result) {
-      RCLCPP_ERROR(logger, "IK segment self-intersects at t=%f.", ik_t);
+      RCLCPP_ERROR(logger, "IK segment self-intersects at s=%f.", s);
       return false;
     }
 
@@ -765,19 +762,17 @@ bool NovaPathPlanner::generate_path(
 {
   const auto logger = get_node()->get_logger();
 
-  const double execution_time = get_max_joint_time(start, end, velocity_scale);
-  const double frequency = static_cast<double>(get_update_rate());
-  const int pose_count = std::max(2, static_cast<int>(std::ceil(execution_time * frequency)) + 1);
-  const int pose_count_minus_one = pose_count - 1;
+  const auto motion_profile = get_motion_profile(start, end, velocity_scale);
+  const auto progress_samples = sample_progress(motion_profile, static_cast<double>(get_update_rate()));
 
   auto path = std::make_shared<PlannedPath>();
-  path->points.reserve(static_cast<std::size_t>(pose_count));
+  path->points.reserve(progress_samples.size());
 
   RCLCPP_INFO(
     logger,
-    "Generating %d path points with execution time %.6fs.",
-    pose_count,
-    execution_time);
+    "Generating %zu path points with execution time %.6fs.",
+    progress_samples.size(),
+    motion_profile.duration);
 
   const auto collision_result = arm_kinematics::check_path_collision(
     kinematics_->collision_manager,
@@ -796,17 +791,14 @@ bool NovaPathPlanner::generate_path(
     return false;
   }
 
-  for (int i = 0; i < pose_count; ++i) {
-    const double t = static_cast<double>(i) / static_cast<double>(pose_count_minus_one);
-    const double s = 3*t*t - 2*t*t*t;
-
+  for (const double s : progress_samples) {
     std::vector<double> next_point(start.size());
     for (std::size_t j = 0; j < start.size(); ++j) {
       next_point[j] = (1.0 - s)*start[j] + s*end[j];
     }
 
     if (!vector_is_finite(next_point)) {
-      RCLCPP_ERROR(logger, "Somehow interpolated a NaN or Inf joint value at t=%f.", t);
+      RCLCPP_ERROR(logger, "Somehow interpolated a NaN or Inf joint value at s=%f.", s);
       return false;
     }
 
@@ -922,25 +914,6 @@ inline Eigen::Vector3d NovaPathPlanner::lerp(const Vector3d & a, const Vector3d 
   return (1.0 - t) * a + t * b;
 }
 
-inline Eigen::Vector3d NovaPathPlanner::lerp2(
-  const Vector3d & a,
-  const Vector3d & b,
-  const Vector3d & c,
-  const double & t)
-{
-  return lerp(lerp(a, b, t), lerp(b, c, t), t);
-}
-
-inline Eigen::Vector3d NovaPathPlanner::lerp3(
-  const Vector3d & a,
-  const Vector3d & b,
-  const Vector3d & c,
-  const Vector3d & d,
-  const double & t)
-{
-  return lerp(lerp2(a, b, c, t), lerp2(b, c, d, t), t);
-}
-
 inline Eigen::Quaterniond NovaPathPlanner::slerp(
   const Eigen::Quaterniond & a,
   const Eigen::Quaterniond & b,
@@ -949,48 +922,17 @@ inline Eigen::Quaterniond NovaPathPlanner::slerp(
   return a.slerp(t, b);
 }
 
-inline Eigen::Quaterniond NovaPathPlanner::slerp2(
-  const Eigen::Quaterniond & a,
-  const Eigen::Quaterniond & b,
-  const Eigen::Quaterniond & c,
-  const double & t)
-{
-  return slerp(slerp(a, b, t), slerp(b, c, t), t);
-}
-
-inline Eigen::Quaterniond NovaPathPlanner::slerp3(
-  const Eigen::Quaterniond & a,
-  const Eigen::Quaterniond & b,
-  const Eigen::Quaterniond & c,
-  const Eigen::Quaterniond & d,
-  const double & t)
-{
-  return slerp(slerp2(a, b, c, t), slerp2(b, c, d, t), t);
-}
-
-inline Eigen::Isometry3d NovaPathPlanner::lerp3(
-  Eigen::Isometry3d a,
-  Eigen::Isometry3d b,
-  Eigen::Isometry3d c,
-  Eigen::Isometry3d d,
+inline Eigen::Isometry3d NovaPathPlanner::interpolate(
+  const Eigen::Isometry3d & a,
+  const Eigen::Isometry3d & b,
   const double t)
 {
   Eigen::Isometry3d transform = Eigen::Isometry3d::Identity();
-
-  transform.translation() = lerp3(
-    a.translation(),
-    b.translation(),
-    c.translation(),
-    d.translation(),
-    t);
-
-  transform.linear() = slerp3(
+  transform.translation() = lerp(a.translation(), b.translation(), t);
+  transform.linear() = slerp(
     Eigen::Quaterniond(a.linear()),
     Eigen::Quaterniond(b.linear()),
-    Eigen::Quaterniond(c.linear()),
-    Eigen::Quaterniond(d.linear()),
     t).toRotationMatrix();
-
   return transform;
 }
 

@@ -42,6 +42,7 @@ EDITED:   21/04/2026
 #include "arm_kinematics/utilities/aliases.hpp"
 #include "arm_interfaces/action/arm_plan_task_path.hpp"
 #include "arm_interfaces/action/arm_plan_joint_path.hpp"
+#include "nova_path_planner/motion_profile.hpp"
 #include "visibility_control.h"
 
 // To test in development, run from the root nova_path_planner dir:
@@ -176,8 +177,10 @@ protected:
 
   void execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle);
   void execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle);
-  
-  double get_max_joint_time(
+
+  static constexpr auto easing = MotionProfile::Easing::Smoothstep;
+
+  MotionProfile get_motion_profile(
     const std::vector<double> & start,
     const std::vector<double> & end,
     const double scale) const;
@@ -252,35 +255,15 @@ protected:
   [[nodiscard]] bool vector_is_finite(const std::vector<double> & values) const noexcept;
 
   static Vector3d lerp(const Vector3d & a, const Vector3d & b, const double & t);
-  static Vector3d lerp2(const Vector3d & a, const Vector3d & b, const Vector3d & c, const double & t);
-  static Vector3d lerp3(
-    const Vector3d & a,
-    const Vector3d & b,
-    const Vector3d & c,
-    const Vector3d & d,
-    const double & t);
 
   static Eigen::Quaterniond slerp(
     const Eigen::Quaterniond & a,
     const Eigen::Quaterniond & b,
     const double & t);
-  static Eigen::Quaterniond slerp2(
-    const Eigen::Quaterniond & a,
-    const Eigen::Quaterniond & b,
-    const Eigen::Quaterniond & c,
-    const double & t);
-  static Eigen::Quaterniond slerp3(
-    const Eigen::Quaterniond & a,
-    const Eigen::Quaterniond & b,
-    const Eigen::Quaterniond & c,
-    const Eigen::Quaterniond & d,
-    const double & t);
 
-  static Eigen::Isometry3d lerp3(
-    Eigen::Isometry3d a,
-    Eigen::Isometry3d b,
-    Eigen::Isometry3d c,
-    Eigen::Isometry3d d,
+  static Eigen::Isometry3d interpolate(
+    const Eigen::Isometry3d & a,
+    const Eigen::Isometry3d & b,
     double t);
 
   std::size_t four_bar_joint_a_idx_{0};
