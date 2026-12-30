@@ -10,6 +10,9 @@ in
     ./intel.nix
     ./nvidia.nix
     ./performance.nix
+
+    # Kernel modules
+    ./kernel-modules
   ];
 
   options.devices.laptop.enable = lib.mkEnableOption "Nova Rover base station laptop configuration";
