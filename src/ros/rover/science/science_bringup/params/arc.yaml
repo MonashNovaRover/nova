@@ -88,8 +88,8 @@ auger:
         reversed: false
       drill:
         can_id: 0x041
-        max_effort: 0.5
-        reversed: false
+        max_effort: 0.75
+        reversed: true
 
 chute:
   ros__parameters:
@@ -145,7 +145,7 @@ kiln_door:
     hardware:
       kiln_door:
         can_id: 0x032
-        max_effort: 0.16129
+        max_effort: 0.3
         reversed: true
       current_sensor:
         can_id: 0x4FF
