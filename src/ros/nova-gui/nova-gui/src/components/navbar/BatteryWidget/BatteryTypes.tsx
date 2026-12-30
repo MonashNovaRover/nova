@@ -24,6 +24,11 @@ export interface ChartData {
     voltage: MetricData;
     current: MetricData;
     percentage: MetricData;
+    startTimes: {
+        voltage: number | null;
+        current: number | null;
+        percentage: number | null;
+    };
 }
 
 
