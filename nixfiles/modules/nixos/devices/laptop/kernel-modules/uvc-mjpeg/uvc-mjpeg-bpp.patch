@@ -1,0 +1,56 @@
+--- a/drivers/media/usb/uvc/uvc_driver.c
++++ b/drivers/media/usb/uvc/uvc_driver.c
+@@ -37,6 +37,7 @@
+ unsigned int uvc_dbg_param;
+ unsigned int uvc_timeout_param = UVC_CTRL_STREAMING_TIMEOUT;
+ bool uvc_allow_privacy_override_param;
++static unsigned int uvc_mjpeg_bpp_param = 1024;
+ 
+ static struct usb_driver uvc_driver;
+ 
+@@ -429,7 +430,7 @@
+ 
+ 		format->fcc = V4L2_PIX_FMT_MJPEG;
+ 		format->flags = UVC_FMT_FLAG_COMPRESSED;
+-		format->bpp = 0;
++		format->bpp = uvc_mjpeg_bpp_param;
+ 		ftype = UVC_VS_FRAME_MJPEG;
+ 		break;
+ 
+@@ -2508,6 +2509,8 @@
+ MODULE_PARM_DESC(trace, "Trace level bitmask");
+ module_param_named(timeout, uvc_timeout_param, uint, 0644);
+ MODULE_PARM_DESC(timeout, "Streaming control requests timeout");
++module_param_named(mjpeg_bpp, uvc_mjpeg_bpp_param, uint, 0644);
++MODULE_PARM_DESC(mjpeg_bpp, "MJPEG bits per pixel (1024 = 1 BPP)");
+ module_param_named(allow_privacy_override, uvc_allow_privacy_override_param, bool, 0644);
+ MODULE_PARM_DESC(allow_privacy_override,
+ 		 "Allow access to privacy related controls");
+--- a/drivers/media/usb/uvc/uvc_video.c
++++ b/drivers/media/usb/uvc/uvc_video.c
+@@ -226,7 +226,8 @@
+ 	if ((ctrl->dwMaxPayloadTransferSize & 0xffff0000) == 0xffff0000)
+ 		ctrl->dwMaxPayloadTransferSize &= ~0xffff0000;
+ 
+-	if (!(format->flags & UVC_FMT_FLAG_COMPRESSED) &&
++	if ((!(format->flags & UVC_FMT_FLAG_COMPRESSED) ||
++	     format->fcc == V4L2_PIX_FMT_MJPEG) &&
+ 	    stream->dev->quirks & UVC_QUIRK_FIX_BANDWIDTH &&
+ 	    stream->intf->num_altsetting > 1) {
+ 		u32 interval;
+@@ -243,7 +244,14 @@
+ 		 * high- and super-speed devices) per second and add the UVC
+ 		 * header size (assumed to be 12 bytes long).
+ 		 */
+-		bandwidth = frame->wWidth * frame->wHeight / 8 * format->bpp;
++		if (format->fcc == V4L2_PIX_FMT_MJPEG) {
++			bandwidth = div_u64((u64)frame->wWidth *
++					    frame->wHeight * format->bpp,
++					    8 * 1024);
++		} else {
++			bandwidth = frame->wWidth * frame->wHeight / 8 *
++				    format->bpp;
++		}
+ 		bandwidth *= 10000000 / interval + 1;
+ 		bandwidth /= 1000;
+ 		if (stream->dev->udev->speed >= USB_SPEED_HIGH)
