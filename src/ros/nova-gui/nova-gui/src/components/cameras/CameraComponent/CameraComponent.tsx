@@ -97,6 +97,7 @@ export const CameraComponent = (props: CameraComponentProps) => {
     sendSessionStartMessage,
     isCameraOnline,
     closeSession,
+    ownPeerId,
   } = useCameraStream(cameraSerial, videoRef, allCamerasStarted, saveImage);
 
 
@@ -183,14 +184,18 @@ export const CameraComponent = (props: CameraComponentProps) => {
   }, [saveImage]);
 
   const takeCapture = useCallback(() => {
-    captureBifrost.callService({ serial: cameraSerial }, {
+    if (!ownPeerId) {
+      toast.error(`Not connected to camera signalling for ${cameraName}`);
+      return;
+    }
+    captureBifrost.callService({ serial: cameraSerial, id: ownPeerId }, {
       errorToastMessage: `Failed to request capture for ${cameraName}`,
       handleResponse: (response) => {
         const { success } = response as IRosCameraMsgsCameraCaptureResponse;
         if (!success) toast.error(`Unable to capture ${cameraName}`);
       },
     });
-  }, [cameraName, captureBifrost, cameraSerial]);
+  }, [cameraName, captureBifrost, cameraSerial, ownPeerId]);
 
   const takePhoto = () => {
       if (streamingState !== StreamingState.STREAMING) {

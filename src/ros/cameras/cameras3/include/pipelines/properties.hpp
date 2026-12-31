@@ -2,7 +2,9 @@
 #define PROPERTIES_HEADER
 
 #include <string>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <gst/gst.h>
 #define PIPELINE_PREFIX         "serial_pipelines"
 #define PROFILE_PREFIX          "profiles"
@@ -122,6 +124,12 @@ struct rtspProperties
   int latency;
 };
 
+struct CaptureChannel
+{
+  GstElement* webrtcbin;
+  GObject* channel;
+};
+
 struct Pipeline
 {
   GstElement* gst_pipeline;
@@ -133,7 +141,8 @@ struct Pipeline
 
   std::string capture_mime;
 
-  GObject* capture_channel;
+  std::map<std::string, CaptureChannel> capture_channels;
+  std::mutex capture_channels_mutex;
 };
 
 #endif

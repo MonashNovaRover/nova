@@ -21,6 +21,7 @@ export interface Producer {
 
 export interface WelcomeMessage {
   type: "welcome";
+  peerId: string;
 }
 
 export interface RegisteredMessage {

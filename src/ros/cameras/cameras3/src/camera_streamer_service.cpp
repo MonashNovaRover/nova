@@ -112,7 +112,8 @@ class CameraStreamer : public rclcpp::Node
               // Set pipeline to NULL state before cleanup
               gst_element_set_state(pipeline->gst_pipeline, GST_STATE_NULL);
 
-              // Unref the GStreamer pipeline
+              // Unref the capture channels and GStreamer pipeline
+              clear_capture_channels(pipeline);
               gst_object_unref(pipeline->gst_pipeline);
               pipeline->gst_pipeline = nullptr;
 
@@ -198,22 +199,45 @@ class CameraStreamer : public rclcpp::Node
       {
         Pipeline* pipeline = static_cast<Pipeline*>(user_data);
         GObject* channel = nullptr;
+        GObject* old_channel = nullptr;
         g_signal_emit_by_name(webrtcbin, "create-data-channel", "capture", nullptr, &channel);
-        g_clear_object(&pipeline->capture_channel);
-        pipeline->capture_channel = channel;
+        {
+          std::lock_guard<std::mutex> lock(pipeline->capture_channels_mutex);
+          CaptureChannel& entry = pipeline->capture_channels[id];
+          old_channel = entry.channel;
+          entry = {webrtcbin, channel};
+        }
+        g_clear_object(&old_channel);
         RCLCPP_DEBUG(rclcpp::get_logger("camera_streamer"), "%sconsumer-added for %s%s%s id=%s channel=%p%s", C_QUIET, C_TITLE, pipeline->camera->serial.c_str(), C_QUIET, id, (void*)channel, C_RESET);
       }), pipeline.get());
 
       // Remove data channel whenever a consumer is removed
-      g_signal_connect(webrtc_sink, "consumer-removed", G_CALLBACK(+[](GstElement*, gchar* id, GstElement*, gpointer user_data)
+      g_signal_connect(webrtc_sink, "consumer-removed", G_CALLBACK(+[](GstElement*, gchar* id, GstElement* webrtcbin, gpointer user_data)
       {
         Pipeline* pipeline = static_cast<Pipeline*>(user_data);
-        g_clear_object(&pipeline->capture_channel);
+        GObject* channel = nullptr;
+        {
+          std::lock_guard<std::mutex> lock(pipeline->capture_channels_mutex);
+          auto it = pipeline->capture_channels.find(id);
+          // Only remove if it belongs to this session since ids aren't unique across sessions
+          if (it != pipeline->capture_channels.end() && it->second.webrtcbin == webrtcbin) {
+            channel = it->second.channel;
+            pipeline->capture_channels.erase(it);
+          }
+        }
+        g_clear_object(&channel);
         RCLCPP_DEBUG(rclcpp::get_logger("camera_streamer"), "%sconsumer-removed for %s%s%s id=%s%s", C_QUIET, C_TITLE, pipeline->camera->serial.c_str(), C_QUIET, id, C_RESET);
       }), pipeline.get());
 
       gst_object_unref(webrtc_sink);
     }
+  }
+
+  private: void clear_capture_channels(const std::unique_ptr<Pipeline>& pipeline)
+  {
+    std::lock_guard<std::mutex> lock(pipeline->capture_channels_mutex);
+    for (auto& [id, entry] : pipeline->capture_channels) g_clear_object(&entry.channel);
+    pipeline->capture_channels.clear();
   }
 
   private: void change_profile_properties(const std::unique_ptr<Pipeline>& pipeline)
@@ -360,7 +384,7 @@ class CameraStreamer : public rclcpp::Node
 
             GstStateChangeReturn ret = gst_element_get_state(pipeline->gst_pipeline, nullptr, nullptr, GST_CLOCK_TIME_NONE);
 
-            g_clear_object(&pipeline->capture_channel);
+            clear_capture_channels(pipeline);
             gst_object_unref(pipeline->gst_pipeline);
             pipeline->gst_pipeline = nullptr;
 
@@ -406,9 +430,23 @@ class CameraStreamer : public rclcpp::Node
     response->success = false;
 
     std::string serial = request->serial;
+    std::string id = request->id;
     auto it = this->pipelines.find(serial);
-    if (it == pipelines.end() || !it->second->gst_pipeline || !it->second->capture_channel) return;
+    if (it == pipelines.end() || !it->second->gst_pipeline) return;
     std::unique_ptr<Pipeline>& pipeline = it->second;
+
+    GObject* target_channel = nullptr;
+    {
+      std::lock_guard<std::mutex> lock(pipeline->capture_channels_mutex);
+      auto it = pipeline->capture_channels.find(id);
+      if (it == pipeline->capture_channels.end() || !it->second.channel) {
+        RCLCPP_ERROR(this->get_logger(),"%sNo capture channel for %s%s%s with id=%s%s",
+          C_FAIL, C_TITLE, serial.c_str(), C_FAIL, id.c_str(), C_RESET);
+        return;
+      }
+      target_channel = it->second.channel;
+      g_object_ref(target_channel);
+    }
     
     // Get the latest frame held in the capture sink
     GstSample* frame = nullptr;
@@ -418,7 +456,8 @@ class CameraStreamer : public rclcpp::Node
       gst_object_unref(capture_sink);
     }
     if (!frame) {
-      RCLCPP_ERROR(this->get_logger(), "%s%s%s's pipeline has no capture frame%s", C_FAIL, serial.c_str(), C_QUIET, C_RESET); 
+      RCLCPP_ERROR(this->get_logger(), "%s%s%s's pipeline has no capture frame%s", C_FAIL, serial.c_str(), C_QUIET, C_RESET);
+      g_object_unref(target_channel);
       return;
     }
 
@@ -434,6 +473,7 @@ class CameraStreamer : public rclcpp::Node
       if(!encoded) {
         RCLCPP_ERROR(this->get_logger(), "%sFailed to convert capture frame for %s%s%s%s%s%s", C_QUIET, C_FAIL, serial.c_str(), C_QUIET, err ? ":" : "", err ? err->message : "", C_RESET);
         if (err) g_error_free(err);
+        g_object_unref(target_channel);
         return;
       }
       frame = encoded;
@@ -447,21 +487,23 @@ class CameraStreamer : public rclcpp::Node
 
       // Send byte count and mime
       std::string frame_header = "{\"num_bytes\": " + std::to_string(map.size) + ", \"mime\": \"" + mime + "\"}";
-      g_signal_emit_by_name(pipeline->capture_channel, "send-string", frame_header.c_str());
+      g_signal_emit_by_name(target_channel, "send-string", frame_header.c_str());
       
       // Send the data in chunks
       const size_t chunk_size = 16 * 1024;
       for (size_t offset = 0; offset < map.size; offset += chunk_size) {
         GBytes* bytes = g_bytes_new(map.data + offset, std::min(chunk_size, map.size - offset));
-        g_signal_emit_by_name(pipeline->capture_channel, "send-data", bytes);
+        g_signal_emit_by_name(target_channel, "send-data", bytes);
         g_bytes_unref(bytes);
       }
 
       gst_buffer_unmap(buffer, &map);
       gst_sample_unref(frame);
+      g_object_unref(target_channel);
     } else {
       RCLCPP_ERROR(this->get_logger(), "%sFailed to map capture buffer for %s%s%s%s", C_QUIET, C_FAIL, serial.c_str(), C_QUIET, C_RESET);
       gst_sample_unref(frame);
+      g_object_unref(target_channel);
       return;
     }
 

@@ -1,3 +1,4 @@
 string serial
+string id
 ---
 bool success

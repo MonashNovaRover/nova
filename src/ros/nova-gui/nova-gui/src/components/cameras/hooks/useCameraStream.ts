@@ -71,6 +71,7 @@ export const useCameraStream = (
     .includes(cameraSerial);
 
   const [sessionId, setSessionId] = useState<string>();
+  const [ownPeerId, setOwnPeerId] = useState<string>();
   const [erroredOut, setErroredOut] = useState(false);
   const rtcRef = useRef<RTCPeerConnection>(undefined);
   const keyframeRequestInFlight = useRef(false);
@@ -341,6 +342,7 @@ export const useCameraStream = (
     if (!lastJsonMessage) return;
     switch (lastJsonMessage.type) {
       case "welcome":
+        setOwnPeerId(lastJsonMessage.peerId);
         break;
       case "registered": {
         sendSessionStartMessage();
@@ -453,6 +455,7 @@ export const useCameraStream = (
     sendSessionStartMessage,
     isCameraOnline,
     closeSession,
+    ownPeerId,
     resetSession,
     requestRandomAccessKeyframe,
   };
