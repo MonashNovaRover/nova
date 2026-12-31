@@ -18,7 +18,6 @@ export enum RosTopic {
   DRIVE_JOINT_STATES = "/drive/joint_states",
 
   // Arm related topics
-  ARM_TELEMETRY = "/cmds/cmd_feedback",
   ARM_TELEMETRY_JOINT_STATES = "/arm_telemetry/joint_states",
   RFID_DATA = "/electronics/rfid/data",
   KEYBOARD_DATA = "/arm/keyboard/points",

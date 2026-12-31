@@ -20,7 +20,6 @@ export const rosTopicMessages = {
   
 
   // Arm Related
-  [RosTopic.ARM_TELEMETRY]: "cmd_interfaces/msg/CMDsFeedback",
   [RosTopic.ARM_TELEMETRY_JOINT_STATES]: "sensor_msgs/msg/JointState",
   [RosTopic.RFID_DATA]: "std_msgs/msg/String",
   [RosTopic.KEYBOARD_DATA]: "arm_interfaces/msg/KeyboardPoints",

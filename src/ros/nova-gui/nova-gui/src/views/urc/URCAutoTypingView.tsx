@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import AutoTypingKeyEntryWidget from "../../components/arm/AutoTyping/AutoTypingKeyEntryWidget.tsx";
 import SerialMappedCameraComponent from "../shared/CamerasPage/SerialMappedCameraComponent.tsx";
 import KeyboardOverlayedCameraComponent from "../../components/cameras/CameraComponent/special/KeyboardOverlayedCameraComponent.tsx";
-import ArmTypingWidget from "../../components/arm/ArmWidget/ArmTypingWidget.tsx";
+import ArmWidget from "../../components/arm/ArmWidget/ArmWidget.tsx";
 import {CameraSerials} from "../shared/CamerasPage/CameraViewConstants.tsx";
 import { useCameraStreamer } from "../../components/cameras/hooks/useCameraStreamer";
 import AutoTypingModal from "../../components/arm/AutoTyping/AutoTypingModal.tsx";
@@ -25,11 +25,11 @@ const URCAutoTypingView: React.FC = () => {
 
       {/* Right Columns (Cols 2 + 3) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 w-full lg:w-1/2">
-        <ArmTypingWidget/>
         <div className="grid grid-rows-2 gap-3">
-          <SerialMappedCameraComponent cameraSerial={CameraSerials.DRIVE_TELEMETRY}/>
+          <ArmWidget/>
           <SerialMappedCameraComponent cameraSerial={CameraSerials.WHEEL_TELEMETRY}/>
         </div>
+        <SerialMappedCameraComponent cameraSerial={CameraSerials.DRIVE_TELEMETRY}/>
       </div>
     </div>
 

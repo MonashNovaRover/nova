@@ -6,7 +6,6 @@
   nova-arm-interfaces, 
   nova-blcmd-interfaces, 
   nova-camera-msgs, 
-  nova-cmd-interfaces, 
   nova-drive-interfaces, 
   nova-input-interfaces, 
   nova-interfaces, 
@@ -27,7 +26,6 @@ let
     nova-arm-interfaces
     nova-blcmd-interfaces
     nova-camera-msgs
-    nova-cmd-interfaces
     nova-drive-interfaces
     nova-input-interfaces
     nova-interfaces
