@@ -1,0 +1,11 @@
+# Request
+sensor_msgs/JointState joints # only name[] and position[] are used
+float64 velocity_scale # fraction of each joint's velocity limit
+---
+# Result
+bool success
+string message
+---
+# Feedback
+bool traversing_path
+float64 progress
