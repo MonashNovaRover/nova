@@ -28,7 +28,9 @@ class PresetManager(Node):
     def __init__(self):
         super().__init__("preset_manager")
 
-        self.declare_parameter("presets_file", "")
+        # Source tree, not the installed package: the Nix store is read-only
+        self.declare_parameter("presets_file", os.path.expanduser(
+            "~/nova/src/ros/rover/arm/arm_presets/presets.yaml"))
         self.presets_file = self.get_parameter("presets_file").value
 
         # "mock" or "real", saved with each preset so we know where it came from

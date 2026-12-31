@@ -5,16 +5,20 @@ This package lets you save the arm's current pose (the j1-j6 joint positions) un
 ## Run
 
 ```
-ros2 run arm_presets preset_manager.py --ros-args -p presets_file:=/path/to/presets.yaml
+ros2 run arm_presets preset_manager.py --ros-args -p presets_file:=/tmp/test_presets.yaml
 ```
 
-- `presets_file` is where the presets get saved. You need to set it, otherwise the node won't start.
+- `presets_file` is where the presets get saved. It defaults to `presets.yaml` in this package under `~/nova`, so set it to something like `/tmp/test_presets.yaml` when you're testing.
 - `source` is optional and defaults to `real`. Just set it to `mock` if you're using the mock arm, it only gets saved next to each preset so we know where it came from.
 
 ## Interfaces
 
 - Service `/arm/presets/record` (`arm_interfaces/srv/StringTrigger`): send the preset name in `value` and it saves the arm's current pose. It will say no if the name is empty or already taken, or if it hasn't heard from the arm recently.
-- Service `/arm/presets/list` (`arm_interfaces/srv/ListPresets`): send an empty request and it returns the names of everything saved so far, which is what the GUI will show.
+- Service `/arm/presets/list` (`arm_interfaces/srv/ListPresets`): send an empty request and it returns the names of everything saved so far, which is what the GUI shows.
+
+## GUI
+
+The Arm Presets widget is a tile on the post landing cameras page (`/arc/cameras/post-landing`). It shows the live joint positions, records the current pose and lists what's saved.
 
 ## Saved file
 
