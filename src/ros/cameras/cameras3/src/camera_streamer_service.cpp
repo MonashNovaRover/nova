@@ -205,7 +205,8 @@ class CameraStreamer : public rclcpp::Node
           std::lock_guard<std::mutex> lock(pipeline->capture_channels_mutex);
           CaptureChannel& entry = pipeline->capture_channels[id];
           old_channel = entry.channel;
-          entry = {webrtcbin, channel};
+          entry.webrtcbin = webrtcbin;
+          entry.channel = channel;
         }
         g_clear_object(&old_channel);
         RCLCPP_DEBUG(rclcpp::get_logger("camera_streamer"), "%sconsumer-added for %s%s%s id=%s channel=%p%s", C_QUIET, C_TITLE, pipeline->camera->serial.c_str(), C_QUIET, id, (void*)channel, C_RESET);

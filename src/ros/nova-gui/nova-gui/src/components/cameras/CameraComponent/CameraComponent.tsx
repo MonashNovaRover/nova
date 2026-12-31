@@ -261,7 +261,7 @@ export const CameraComponent = (props: CameraComponentProps) => {
     return () => {
       window.removeEventListener("wheel", handleWheel);
     };
-  }, [isHovered, cameraSerial]);
+  }, [isHovered, cameraSerial, zoomBifrost]);
 
   const VideoComponent = props.cameraVideoComponent;
   const cameraVideo = VideoComponent

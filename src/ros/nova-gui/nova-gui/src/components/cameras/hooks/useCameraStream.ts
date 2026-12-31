@@ -86,6 +86,10 @@ export const useCameraStream = (
   const [streamingState, setStreamingState] = useState<StreamingState>(
     StreamingState.STOPPED
   );
+  const streamingStateRef = useRef(streamingState);
+  useEffect(() => {
+    streamingStateRef.current = streamingState;
+  }, [streamingState]);
 
 
   const sendSessionStartMessage = useCallback(() => {
@@ -113,9 +117,9 @@ export const useCameraStream = (
     if (videoReceiver && 'requestKeyFrame' in videoReceiver) {
       keyframeRequestInFlight.current = true;
       lastKeyframeRequestTime.current = now;
-      (videoReceiver as any).requestKeyFrame()
+      (videoReceiver as RTCRtpReceiver & { requestKeyFrame: () => Promise<void> }).requestKeyFrame()
         .then(() => console.log(`Random access keyframe requested for ${cameraSerial}`))
-        .catch((err: any) => console.error("Keyframe request failed: ", err))
+        .catch((err: unknown) => console.error("Keyframe request failed: ", err))
         .finally(() => {
           keyframeRequestInFlight.current = false;
         });
@@ -435,7 +439,7 @@ export const useCameraStream = (
         lastFrameCallbackTime.current !== 0
         && Date.now() - lastFrameCallbackTime.current > MAX_LATENCY * 5
         && Date.now() - lastResetSessionTime.current >= RESET_SESSION_COOLDOWN
-        && streamingState === StreamingState.STOPPED
+        && streamingStateRef.current === StreamingState.STOPPED
       ) {
         resetSession();
       }
