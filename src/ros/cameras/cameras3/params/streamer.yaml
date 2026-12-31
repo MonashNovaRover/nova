@@ -1,5 +1,10 @@
 camera_streamer:
   ros__parameters:  
+    auto_drive_profiles:
+      drive_command_topic: /cmd_vel
+      drive_motion_threshold: 0.01
+      drive_command_timeout_ms: 500
+
     serial_pipelines:
       # Development cameras
       anthony-cam:
