@@ -6,6 +6,7 @@
 , gst-bridge
 , libnice
 , nova-camera-msgs
+, geometry-msgs
 , pkg-config
 , rclcpp
 , std-msgs
@@ -40,6 +41,7 @@ buildRosPackage {
     std-srvs
     systemd
     nova-camera-msgs
+    geometry-msgs
     
     gst_all_1.gstreamer        # base
     gst_all_1.gstreamermm      # cpp api

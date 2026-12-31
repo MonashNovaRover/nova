@@ -23,6 +23,7 @@
 #include <camera_msgs/srv/get_ip_list.hpp>
 #include <camera_msgs/msg/camera.hpp>
 #include <camera_msgs/msg/cameras.hpp>
+#include <geometry_msgs/msg/twist_stamped.hpp>
 
 #include "cameras/globals.hpp"
 #include "pipelines/properties.hpp"
@@ -91,6 +92,19 @@ class CameraStreamer : public rclcpp::Node
     subscription_ = this->create_subscription<camera_msgs::msg::Cameras>(
       TOPIC_CAMERAS, discover_qos, std::bind(&CameraStreamer::topic_callback, this, _1));
 
+    const std::string drive_command_topic = this->get_parameter_or<std::string>(
+      "auto_drive_profiles.drive_command_topic", "/cmd_vel");
+    drive_motion_threshold_ = this->get_parameter_or<double>(
+      "auto_drive_profiles.drive_motion_threshold", 0.01);
+    drive_command_timeout_ms_ = this->get_parameter_or<int>(
+      "auto_drive_profiles.drive_command_timeout_ms", 500);
+    drive_command_subscription_ = this->create_subscription<geometry_msgs::msg::TwistStamped>(
+      drive_command_topic, rclcpp::QoS(10),
+      std::bind(&CameraStreamer::drive_command_callback, this, _1));
+    drive_timeout_timer_ = this->create_wall_timer(
+      std::chrono::milliseconds(100),
+      std::bind(&CameraStreamer::update_driving_state, this));
+
     RCLCPP_INFO(this->get_logger(), "%sCameras3 Streamer Running...%s", C_QUIET, C_RESET);
   }
 
@@ -127,8 +141,14 @@ class CameraStreamer : public rclcpp::Node
   rclcpp::Service<camera_msgs::srv::GetCameraStreamStats>::SharedPtr stats_service_;
   rclcpp::Service<camera_msgs::srv::GetIPList>::SharedPtr ips_service_;
   rclcpp::Subscription<camera_msgs::msg::Cameras>::SharedPtr subscription_;
+  rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr drive_command_subscription_;
+  rclcpp::TimerBase::SharedPtr drive_timeout_timer_;
   std::unordered_map<std::string, std::unique_ptr<Pipeline>> pipelines;
   const std::unordered_set<std::string> profiles = {"default", "super", "still", "snail", "emergency"};
+  bool driving_ = false;
+  double drive_motion_threshold_ = 0.01;
+  int drive_command_timeout_ms_ = 500;
+  std::chrono::steady_clock::time_point last_drive_command_time_{};
 
   // Initialize shared clock
   GstClock *shared_clock = gst_system_clock_obtain();
@@ -218,11 +238,80 @@ class CameraStreamer : public rclcpp::Node
     gst_bin_recalculate_latency(GST_BIN(pipeline->gst_pipeline));
   }
 
+  private: void apply_profile(const std::unique_ptr<Pipeline>& pipeline, const std::string& profile)
+  {
+    const std::string previous_pipeline_type = pipeline->camera->pipeline_type;
+    pipeline->camera->profile = profile;
+    get_pipeline_type(pipeline);
+
+    if (!pipeline->gst_pipeline) {
+      return;
+    }
+
+    if (previous_pipeline_type == pipeline->camera->pipeline_type) {
+      change_profile_properties(pipeline);
+      return;
+    }
+
+    GstState current_state = GST_STATE_NULL;
+    gst_element_get_state(pipeline->gst_pipeline, &current_state, nullptr, 0);
+    gst_element_set_state(pipeline->gst_pipeline, GST_STATE_NULL);
+    gst_object_unref(pipeline->gst_pipeline);
+    pipeline->gst_pipeline = nullptr;
+
+    start_pipeline(pipeline);
+    if (pipeline->gst_pipeline &&
+        (current_state == GST_STATE_PLAYING || current_state == GST_STATE_PAUSED)) {
+      gst_element_set_state(pipeline->gst_pipeline, current_state);
+    }
+  }
+
+  private: void update_automatic_profiles()
+  {
+    const std::string profile = driving_ ? "still" : "default";
+    RCLCPP_INFO(
+      this->get_logger(), "Drive state changed: %s; applying camera profile '%s'",
+      driving_ ? "moving" : "stopped", profile.c_str());
+
+    for (auto& entry : pipelines) {
+      apply_profile(entry.second, profile);
+    }
+  }
+
+  private: void drive_command_callback(const geometry_msgs::msg::TwistStamped::SharedPtr msg)
+  {
+    const bool command_indicates_motion =
+      std::abs(msg->twist.linear.x) > drive_motion_threshold_ ||
+      std::abs(msg->twist.linear.y) > drive_motion_threshold_ ||
+      std::abs(msg->twist.angular.z) > drive_motion_threshold_;
+    last_drive_command_time_ = std::chrono::steady_clock::now();
+
+    if (driving_ != command_indicates_motion) {
+      driving_ = command_indicates_motion;
+      update_automatic_profiles();
+    }
+  }
+
+  private: void update_driving_state()
+  {
+    if (!driving_ || last_drive_command_time_ == std::chrono::steady_clock::time_point{}) {
+      return;
+    }
+
+    const bool command_timed_out = std::chrono::steady_clock::now() - last_drive_command_time_ >
+      std::chrono::milliseconds(drive_command_timeout_ms_);
+    if (command_timed_out) {
+      driving_ = false;
+      update_automatic_profiles();
+    }
+  }
+
   private: void get_pipeline_type(const std::unique_ptr<Pipeline>& pipeline)
   {
 
     // Get pipeline type
     const std::string default_string = "v4lfallback";
+    pipeline->camera->pipeline_type = default_string;
 
     // Get serial first
     if (this->get_parameter<std::string>((std::string(PIPELINE_PREFIX) + "." + pipeline->camera->serial + ".pipeline_type").c_str(), pipeline->camera->pipeline_type)) return;
@@ -257,6 +346,9 @@ class CameraStreamer : public rclcpp::Node
 
         // Get pipeline_type
         this->get_pipeline_type(pipeline);
+        if (driving_) {
+          apply_profile(pipeline, "still");
+        }
         this->start_pipeline(pipeline);
 
         bool autostart = false;
@@ -390,8 +482,8 @@ class CameraStreamer : public rclcpp::Node
           }
         }
 
-        // Change a subset of properties that can be changed in runtime
-        change_profile_properties(pipeline);
+        // Apply the requested profile, rebuilding the pipeline if its type changed.
+        apply_profile(pipeline, pipeline->camera->profile);
 
         response->success = true;
 
