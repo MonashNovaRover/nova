@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 
-"""Record named arm joint presets (#1236).
+"""Record named arm joint presets and send the arm back to them (#1236).
 
 Keeps the latest j1-j6 positions from /arm/joint_states and saves them as
 named presets in a YAML file when /arm/presets/record is called.
+/arm/presets/go sends a saved one to the planner.
 """
 
 import os

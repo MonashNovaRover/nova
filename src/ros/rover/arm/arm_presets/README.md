@@ -1,6 +1,6 @@
 # arm_presets
 
-This package lets you save the arm's current pose (the j1-j6 joint positions) under a name, so the arm can go back to it later. It's part of #1236 and still a work in progress.
+This package lets you save the arm's current pose (the j1-j6 joint positions) under a name, so the arm can go back to it later.
 
 ## Run
 

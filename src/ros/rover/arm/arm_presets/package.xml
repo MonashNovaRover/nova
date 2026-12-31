@@ -3,7 +3,7 @@
 <package format="3">
   <name>arm_presets</name>
   <version>1.0.0</version>
-  <description>Record and list named arm joint presets</description>
+  <description>Record, list and go to named arm joint presets</description>
   <maintainer email="novaroverteam@monash.edu">Monash Nova Rover</maintainer>
   <license>Only for Monash Nova Rover Team to use and distribute.</license>
 
