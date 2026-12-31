@@ -42,7 +42,8 @@ const RESET_SESSION_COOLDOWN = 3000; // ms, suppress heartbeat action right afte
 export const useCameraStream = (
   cameraSerial: string,
   videoRef: React.MutableRefObject<HTMLVideoElement | null>,
-  autoStart?: boolean
+  autoStart?: boolean,
+  onCapture?: (image: Blob) => void
 ) => {
   const [isWsOpen, setWsOpen] = useState(false);
   const roverIP = useSelector((state: RootState) => state.uiState.roverIP);
@@ -54,7 +55,12 @@ export const useCameraStream = (
         setWsOpen(true);
       },
     }
-  ); 
+  );
+
+  const onCaptureRef = useRef(onCapture);
+  useEffect(() => {
+    onCaptureRef.current = onCapture;
+  }, [onCapture]);
 
   const camerasFromRos = useSelector(
     (state: RootState) => state.camerasStore.cameras
@@ -65,6 +71,7 @@ export const useCameraStream = (
     .includes(cameraSerial);
 
   const [sessionId, setSessionId] = useState<string>();
+  const [ownPeerId, setOwnPeerId] = useState<string>();
   const [erroredOut, setErroredOut] = useState(false);
   const rtcRef = useRef<RTCPeerConnection>(undefined);
   const keyframeRequestInFlight = useRef(false);
@@ -106,9 +113,9 @@ export const useCameraStream = (
     if (videoReceiver && 'requestKeyFrame' in videoReceiver) {
       keyframeRequestInFlight.current = true;
       lastKeyframeRequestTime.current = now;
-      (videoReceiver as any).requestKeyFrame()
+      (videoReceiver as RTCRtpReceiver & { requestKeyFrame: () => Promise<void> }).requestKeyFrame()
         .then(() => console.log(`Random access keyframe requested for ${cameraSerial}`))
-        .catch((err: any) => console.error("Keyframe request failed: ", err))
+        .catch((err: unknown) => console.error("Keyframe request failed: ", err))
         .finally(() => {
           keyframeRequestInFlight.current = false;
         });
@@ -290,6 +297,41 @@ export const useCameraStream = (
         if (videoRef.current) videoRef.current.srcObject = event.streams[0];
       };
 
+      // Handle data channel once created
+      rtcConnection.ondatachannel = (event) => {
+        let expected = 0;
+        let received = 0;
+        let mime = "image/jpeg";
+        let image: ArrayBuffer[] = [];
+
+        event.channel.onmessage = (event) => {
+          try {
+            // Get image size and mime
+            if (typeof event.data === "string") {
+              const header = JSON.parse(event.data);
+              expected = header.num_bytes;
+              mime = header.mime;
+
+              // Clear before receiving new image
+              image = [];
+              received = 0;
+            } else if (event.data instanceof ArrayBuffer) {
+              // Append to image buffer
+              image.push(event.data);
+              received += event.data.byteLength;
+
+              // Create blob and download when all image data received
+              if (received >= expected && onCaptureRef.current) {
+                onCaptureRef.current(new Blob(image, { type: mime }));
+                toast.success(`${cameraSerial} captured`);
+              }
+            }
+          } catch (err) {
+            toast(`Unable to save capture: ${err}`);
+          }
+        };
+      };
+
       rtcRef.current = rtcConnection;
       return rtcRef.current;
     }
@@ -300,6 +342,7 @@ export const useCameraStream = (
     if (!lastJsonMessage) return;
     switch (lastJsonMessage.type) {
       case "welcome":
+        setOwnPeerId(lastJsonMessage.peerId);
         break;
       case "registered": {
         sendSessionStartMessage();
@@ -405,6 +448,7 @@ export const useCameraStream = (
         attachedVideo.cancelVideoFrameCallback(rvfcHandle);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetSession, requestRandomAccessKeyframe, videoRef]);
 
   return {
@@ -412,6 +456,7 @@ export const useCameraStream = (
     sendSessionStartMessage,
     isCameraOnline,
     closeSession,
+    ownPeerId,
     resetSession,
     requestRandomAccessKeyframe,
   };

@@ -2,7 +2,9 @@
 #define PROPERTIES_HEADER
 
 #include <string>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <gst/gst.h>
 #define PIPELINE_PREFIX         "serial_pipelines"
 #define PROFILE_PREFIX          "profiles"
@@ -107,12 +109,25 @@ struct rossinkProperties
   bool rossink;
 };
 
+struct capturesinkProperties
+{
+  std::string capture_mime;
+
+  bool capturesink;
+};
+
 struct rtspProperties
 {
   std::string url;
   std::string rtsp_protocol;
   
   int latency;
+};
+
+struct CaptureChannel
+{
+  GstElement* webrtcbin;
+  GObject* channel;
 };
 
 struct Pipeline
@@ -123,6 +138,11 @@ struct Pipeline
   double zoom;
   double zoom_longitude;
   double zoom_latitude;
+
+  std::string capture_mime;
+
+  std::map<std::string, CaptureChannel> capture_channels;
+  std::mutex capture_channels_mutex;
 };
 
 #endif
