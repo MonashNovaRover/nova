@@ -86,10 +86,6 @@ export const useCameraStream = (
   const [streamingState, setStreamingState] = useState<StreamingState>(
     StreamingState.STOPPED
   );
-  const streamingStateRef = useRef(streamingState);
-  useEffect(() => {
-    streamingStateRef.current = streamingState;
-  }, [streamingState]);
 
 
   const sendSessionStartMessage = useCallback(() => {
@@ -439,7 +435,7 @@ export const useCameraStream = (
         lastFrameCallbackTime.current !== 0
         && Date.now() - lastFrameCallbackTime.current > MAX_LATENCY * 5
         && Date.now() - lastResetSessionTime.current >= RESET_SESSION_COOLDOWN
-        && streamingStateRef.current === StreamingState.STOPPED
+        && streamingState === StreamingState.STOPPED
       ) {
         resetSession();
       }
@@ -452,6 +448,7 @@ export const useCameraStream = (
         attachedVideo.cancelVideoFrameCallback(rvfcHandle);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetSession, requestRandomAccessKeyframe, videoRef]);
 
   return {
