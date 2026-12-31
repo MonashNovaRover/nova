@@ -3,6 +3,7 @@
 , ament-cmake
 , rclpy
 , sensor-msgs
+, std-msgs
 , python3Packages
 , nova-arm-interfaces
 }:
@@ -22,6 +23,7 @@ buildRosPackage {
   buildInputs = [
     rclpy
     sensor-msgs
+    std-msgs
     nova-arm-interfaces
   ];
 

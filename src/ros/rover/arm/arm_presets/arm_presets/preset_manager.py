@@ -12,8 +12,11 @@ from datetime import datetime
 import yaml
 
 import rclpy
+from rclpy.action import ActionClient
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
+from std_msgs.msg import String
+from arm_interfaces.action import ArmPlanJointPath
 from arm_interfaces.srv import ListPresets, StringTrigger
 
 # Messages can list joints in any order, so we look them up by name
@@ -28,14 +31,19 @@ class PresetManager(Node):
     def __init__(self):
         super().__init__("preset_manager")
 
-        # Source tree, not the installed package: the Nix store is read-only
-        self.declare_parameter("presets_file", os.path.expanduser(
-            "~/nova/src/ros/rover/arm/arm_presets/presets.yaml"))
+        # Save into the repo, the installed package is read-only
+        default_file = os.path.expanduser(
+            "~/nova/src/ros/rover/arm/arm_presets/presets.yaml")
+        self.declare_parameter("presets_file", default_file)
         self.presets_file = self.get_parameter("presets_file").value
 
         # "mock" or "real", saved with each preset so we know where it came from
         self.declare_parameter("source", "real")
         self.source = self.get_parameter("source").value
+
+        # How fast go moves the arm, from 0 to 1
+        self.declare_parameter("velocity_scale", 0.5)
+        self.velocity_scale = self.get_parameter("velocity_scale").value
 
         # Newest arm reading, None until the first good message
         self.latest_positions = None
@@ -52,6 +60,11 @@ class PresetManager(Node):
         # The list rarely changes, so the GUI asks for it instead of us
         # publishing the same names over and over
         self.create_service(ListPresets, "/arm/presets/list", self.on_list)
+
+        # Go only says if the goal was sent, status says how the move went
+        self.planner = ActionClient(self, ArmPlanJointPath, "/arm/plan_joint_path")
+        self.status_pub = self.create_publisher(String, "/arm/presets/status", 10)
+        self.create_service(StringTrigger, "/arm/presets/go", self.on_go)
 
     def on_joint_states(self, msg):
         # Two nodes publish on this topic: the arm (j1-j6) and the end effector
@@ -146,6 +159,69 @@ class PresetManager(Node):
         # Read from memory, which always matches the file (see on_record)
         response.names = list(self.presets.keys())
         return response
+
+    def on_go(self, request, response):
+        name = request.value.strip()
+        if name not in self.presets:
+            response.success = False
+            response.message = f"No preset called '{name}'"
+            return response
+
+        # The planner only runs while teleop is in Path Planning mode
+        if not self.planner.server_is_ready():
+            response.success = False
+            response.message = "Planner not ready, switch to Path Planning mode first"
+            return response
+
+        preset = self.presets[name]
+        goal = ArmPlanJointPath.Goal()
+        goal.joints.name = preset["joints"]
+        goal.joints.position = preset["positions"]
+        goal.velocity_scale = self.velocity_scale
+
+        # Don't wait for the planner here, it would freeze the node.
+        # on_goal_reply runs when it answers
+        def when_answered(future):
+            self.on_goal_reply(name, future)
+
+        answer_future = self.planner.send_goal_async(goal)
+        answer_future.add_done_callback(when_answered)
+
+        response.success = True
+        response.message = f"Sent '{name}' to the planner"
+        return response
+
+    def on_goal_reply(self, name, future):
+        # Did the planner take the goal?
+        goal_handle = future.result()
+        if not goal_handle.accepted:
+            self.publish_status(
+                f"Planner said no to '{name}', the arm might still be moving")
+            return
+
+        self.publish_status(f"Moving to '{name}'")
+
+        # on_goal_result runs when the move is over
+        def when_done(future):
+            self.on_goal_result(name, future)
+
+        result_future = goal_handle.get_result_async()
+        result_future.add_done_callback(when_done)
+
+    def on_goal_result(self, name, future):
+        # Did the arm get there? Joint limit and collision problems end up here too
+        result = future.result().result
+        if result.success:
+            self.publish_status(f"Reached '{name}'")
+        else:
+            self.publish_status(f"Could not reach '{name}': {result.message}")
+
+    def publish_status(self, text):
+        self.get_logger().info(text)
+
+        msg = String()
+        msg.data = text
+        self.status_pub.publish(msg)
 
 
 def main(args=None):
