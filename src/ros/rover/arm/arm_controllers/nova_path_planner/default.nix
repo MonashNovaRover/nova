@@ -20,7 +20,7 @@
 , tf2-msgs
 , geometry-msgs
 , tf2-geometry-msgs
-, nova-interfaces
+, nova-arm-interfaces
 }:
 
 buildRosPackage {
@@ -54,6 +54,6 @@ buildRosPackage {
     tf2-msgs
     geometry-msgs
     tf2-geometry-msgs
-    nova-interfaces
+    nova-arm-interfaces
   ];
 }

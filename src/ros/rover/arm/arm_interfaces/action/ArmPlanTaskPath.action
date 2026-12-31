@@ -5,7 +5,8 @@ float64 speed
 ---
 # Result
 bool success
+string message
 ---
 # Feedback
 bool traversing_path
-float64 path_generation_progress
+float64 progress

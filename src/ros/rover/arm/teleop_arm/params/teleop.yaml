@@ -90,6 +90,7 @@ teleop_arm:
           - "joint_space_mode"
         deactivate:
           - "task_space_velocity_mode"
+          - "path_planning_mode"
       enter_joint_space:
         on_any:
           - "task_space/up"
@@ -98,6 +99,7 @@ teleop_arm:
           - "joint_space_mode"
         deactivate:
           - "task_space_mode"
+          - "path_planning_mode"
       enter_path_planning:
         on: "enter_path_planning/down"
         type: switch_control_mode
@@ -106,6 +108,8 @@ teleop_arm:
         deactivate:
           - "joint_space_mode"
           - "end_effector_mode"
+          - "task_space_mode"
+          - "task_space_velocity_mode"
       exit_path_planning:
         on: "exit_path_planning/down"
         type: switch_control_mode

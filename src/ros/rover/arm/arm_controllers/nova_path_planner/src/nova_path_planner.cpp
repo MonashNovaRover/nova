@@ -113,7 +113,7 @@ controller_interface::return_type NovaPathPlanner::update(
   }
 
   if (!active_path_ || active_path_->points.empty()) {
-    RCLCPP_INFO_THROTTLE(logger, *get_node()->get_clock(), 2000, "Executor has no points to send.");
+    RCLCPP_DEBUG_THROTTLE(logger, *get_node()->get_clock(), 2000, "Executor has no points to send.");
     return controller_interface::return_type::OK;
   }
 
@@ -176,8 +176,12 @@ controller_interface::CallbackReturn NovaPathPlanner::on_configure(const rclcpp_
     RCLCPP_ERROR(logger, "kinematics_output_target_frame parameter is empty.");
     return controller_interface::CallbackReturn::ERROR;
   }
-  if (params_.action_name.empty()) {
-    RCLCPP_ERROR(logger, "action_name parameter is empty.");
+  if (params_.task_action_name.empty()) {
+    RCLCPP_ERROR(logger, "task_action_name parameter is empty.");
+    return controller_interface::CallbackReturn::ERROR;
+  }
+  if (params_.joint_action_name.empty()) {
+    RCLCPP_ERROR(logger, "joint_action_name parameter is empty.");
     return controller_interface::CallbackReturn::ERROR;
   }
   if (params_.self_intersection_max_step_size <= 0.0) {
@@ -212,6 +216,64 @@ controller_interface::CallbackReturn NovaPathPlanner::on_configure(const rclcpp_
     RCLCPP_ERROR(logger, "Failed to create IK plugin.");
     return controller_interface::CallbackReturn::ERROR;
   }
+
+  for (const auto & joint_name : params_.joint_names) {
+    const auto it = params_.joint_limits.joint_names_map.find(joint_name);
+    if (it == params_.joint_limits.joint_names_map.end()) {
+      RCLCPP_ERROR(logger, "Joint '%s' not found in joint_limits.", joint_name.c_str());
+      return controller_interface::CallbackReturn::ERROR;
+    }
+    if (!(it->second.min_position < it->second.max_position)) {
+      RCLCPP_ERROR(
+        logger, "Joint '%s' min_position must be < max_position.", joint_name.c_str());
+      return controller_interface::CallbackReturn::ERROR;
+    }
+    if (!(it->second.max_velocity > 0.0)) {
+      RCLCPP_ERROR(logger, "Joint '%s' max_velocity must be > 0.", joint_name.c_str());
+      return controller_interface::CallbackReturn::ERROR;
+    }
+    max_joint_velocities.push_back(it->second.max_velocity);
+  }
+
+  const auto & four_bar = params_.four_bar_limit;
+
+  if (four_bar.joint_a == four_bar.joint_b) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.joint_a and joint_b must be different joints (both are '%s').",
+      four_bar.joint_a.c_str());
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  if (!(four_bar.min_difference < four_bar.max_difference)) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.min_difference (%f) must be < max_difference (%f).",
+      four_bar.min_difference,
+      four_bar.max_difference);
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  const auto it_a = std::find(params_.joint_names.begin(), params_.joint_names.end(), four_bar.joint_a);
+  if (it_a == params_.joint_names.end()) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.joint_a '%s' not found in joint_names.",
+      four_bar.joint_a.c_str());
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  const auto it_b = std::find(params_.joint_names.begin(), params_.joint_names.end(), four_bar.joint_b);
+  if (it_b == params_.joint_names.end()) {
+    RCLCPP_ERROR(
+      logger,
+      "four_bar_limit.joint_b '%s' not found in joint_names.",
+      four_bar.joint_b.c_str());
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  four_bar_joint_a_idx_ = static_cast<std::size_t>(std::distance(params_.joint_names.begin(), it_a));
+  four_bar_joint_b_idx_ = static_cast<std::size_t>(std::distance(params_.joint_names.begin(), it_b));
 
   auto collision_config = arm_kinematics::read_collision_config(
     get_node()->get_node_parameters_interface());
@@ -343,16 +405,23 @@ controller_interface::CallbackReturn NovaPathPlanner::on_activate(const rclcpp_l
     (void)joint.command.get().set_value(joint.state_pos.get().get_value());
   }
 
-  action_server_ = rclcpp_action::create_server<ArmPlanPath>(
+  task_server_ = rclcpp_action::create_server<ArmPlanTaskPath>(
     get_node(),
-    params_.action_name,
-    std::bind(&NovaPathPlanner::handle_action_goal, this, _1, _2),
-    std::bind(&NovaPathPlanner::handle_action_cancelled, this, _1),
-    std::bind(&NovaPathPlanner::handle_action_accepted, this, _1));
+    params_.task_action_name,
+    std::bind(&NovaPathPlanner::handle_action_goal<ArmPlanTaskPath>, this, _1, _2),
+    std::bind(&NovaPathPlanner::handle_action_cancel<ArmPlanTaskPath>, this, _1),
+    std::bind(&NovaPathPlanner::handle_action_accepted<ArmPlanTaskPath>, this, _1));
 
   if (has_target_pose_) {
     publish_target_pose_to_tf2(get_node()->get_clock()->now(), target_pose_);
   }
+
+  joint_server_ = rclcpp_action::create_server<ArmPlanJointPath>(
+    get_node(),
+    params_.joint_action_name,
+    std::bind(&NovaPathPlanner::handle_action_goal<ArmPlanJointPath>, this, _1, _2),
+    std::bind(&NovaPathPlanner::handle_action_cancel<ArmPlanJointPath>, this, _1),
+    std::bind(&NovaPathPlanner::handle_action_accepted<ArmPlanJointPath>, this, _1));
 
   RCLCPP_INFO(logger, "Path planner action server created.");
   return controller_interface::CallbackReturn::SUCCESS;
@@ -373,7 +442,8 @@ controller_interface::CallbackReturn NovaPathPlanner::on_deactivate(const rclcpp
     action_thread_->join();
   }
 
-  action_server_.reset();
+  task_server_.reset();
+  joint_server_.reset();
   pending_path_ptr_.set(nullptr);
   active_path_.reset();
   active_path_index_ = 0;
@@ -407,7 +477,8 @@ bool NovaPathPlanner::reset()
   RCLCPP_INFO(get_node()->get_logger(), "Resetting path planner state.");
 
   is_halted = false;
-  action_server_.reset();
+  task_server_.reset();
+  joint_server_.reset();
   pending_path_ptr_.set(nullptr);
   active_path_.reset();
   active_path_index_ = 0;
@@ -415,6 +486,7 @@ bool NovaPathPlanner::reset()
   current_joint_state_values_.clear();
   action_joint_state_values_.clear();
   ik_solution_.clear();
+  max_joint_velocities.clear();
   fk_pose_buffer_.assign(1, Eigen::Isometry3d::Identity());
   kinematics_.reset();
   clear_path_requested_.store(false, std::memory_order_release);
@@ -475,63 +547,26 @@ void NovaPathPlanner::publish_target_pose_to_tf2(
   target_pose_tf_broadcaster_->sendTransform(transform_stamped);
 }
 
-rclcpp_action::GoalResponse NovaPathPlanner::handle_action_goal(
-  const rclcpp_action::GoalUUID & uuid,
-  std::shared_ptr<const ArmPlanPath::Goal>)
-{
-  const auto logger = get_node()->get_logger();
-  (void)uuid;
-
-  bool expected = false;
-  if (!is_path_being_executed_.compare_exchange_strong(expected, true)) {
-    RCLCPP_ERROR(logger, "Goal rejected because a path is already being executed.");
-    return rclcpp_action::GoalResponse::REJECT;
-  }
-
-  RCLCPP_INFO(logger, "Received and accepted goal request.");
-  return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
-}
-
-void NovaPathPlanner::handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle)
-{
-  RCLCPP_INFO(get_node()->get_logger(), "Spinning up new thread to handle the action.");
-  if (action_thread_ && action_thread_->joinable()) {
-    action_thread_->join();
-  }
-  action_thread_.emplace(&NovaPathPlanner::execute_action, this, goal_handle);
-}
-
-rclcpp_action::CancelResponse NovaPathPlanner::handle_action_cancelled(
-  const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle)
-{
-  RCLCPP_INFO(get_node()->get_logger(), "Received request to cancel goal.");
-  (void)goal_handle;
-  return rclcpp_action::CancelResponse::ACCEPT;
-}
-
-void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanPath> goal_handle)
+void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle)
 {
   const auto logger = get_node()->get_logger();
   const auto goal = goal_handle->get_goal();
-  auto result = std::make_shared<ArmPlanPath::Result>();
-  auto feedback = std::make_shared<ArmPlanPath::Feedback>();
+  auto result = std::make_shared<ArmPlanTaskPath::Result>();
+  auto feedback = std::make_shared<ArmPlanTaskPath::Feedback>();
+
+  std::optional<std::string> goal_validation_error = validate_goal(*goal);
+  if (goal_validation_error) {
+    abort_goal(goal_handle, result, *goal_validation_error);
+    return;
+  }
 
   get_state_pos_values_non_rt(action_joint_state_values_);
   std::vector<double> last_joint_pose = action_joint_state_values_;
 
   Eigen::Isometry3d start = Eigen::Isometry3d::Identity();
   if (!try_get_pose_from_forward_kinematics(last_joint_pose, start)) {
-    clear_path_execution();
-    result->success = false;
-    goal_handle->succeed(result);
-    return;
-  }
-
-  if (!(goal->speed > 0.0)) {
-    RCLCPP_ERROR(logger, "Goal rejected internally because speed must be > 0.");
-    clear_path_execution();
-    result->success = false;
-    goal_handle->succeed(result);
+    abort_goal(goal_handle, result,
+      "Goal aborted internally because forward kinematics failed for the current joint state.");
     return;
   }
 
@@ -539,40 +574,75 @@ void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanPath> goal
   Eigen::fromMsg(goal->pose, end);
 
   feedback->traversing_path = false;
-  feedback->path_generation_progress = 0.0;
+  feedback->progress = 0.0;
   goal_handle->publish_feedback(feedback);
 
   if (!generate_path(start, end, last_joint_pose, goal->speed)) {
-    clear_path_execution();
-    result->success = false;
-    goal_handle->succeed(result);
+    abort_goal(goal_handle, result, "Goal aborted internally because path generation failed.");
     return;
   }
 
-  feedback->traversing_path = true;
-  feedback->path_generation_progress = 1.0;
-  goal_handle->publish_feedback(feedback);
-
-  while (is_path_being_executed_.load(std::memory_order_acquire)) {
-    if (goal_handle->is_canceling()) {
-      clear_path_execution();
-      goal_handle->canceled(result);
-      RCLCPP_INFO(logger, "Goal canceled.");
-      return;
-    }
-
-    if (!rclcpp::ok()) {
-      clear_path_execution();
-      return;
-    }
-
-    std::this_thread::yield();
+  if (!wait_for_path_execution(goal_handle, result, feedback)) {
+    return;
   }
 
-  clear_path_execution();
   result->success = true;
+  result->message = "Goal succeeded.";
   goal_handle->succeed(result);
-  RCLCPP_INFO(logger, "Goal succeeded.");
+  RCLCPP_INFO(logger, "%s", result->message.c_str());
+}
+
+void NovaPathPlanner::execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle)
+{
+  const auto logger = get_node()->get_logger();
+  const auto goal = goal_handle->get_goal();
+  auto result = std::make_shared<ArmPlanJointPath::Result>();
+  auto feedback = std::make_shared<ArmPlanJointPath::Feedback>();
+  std::optional<std::string> goal_validation_error = validate_goal(*goal);
+
+  if (goal_validation_error) {
+    abort_goal(goal_handle, result, *goal_validation_error);
+    return;
+  }
+
+  get_state_pos_values_non_rt(action_joint_state_values_);
+  const std::vector<double> start = action_joint_state_values_;
+  const std::vector<double> end = goal->joints.position;
+
+  feedback->traversing_path = false;
+  feedback->progress = 0.0;
+  goal_handle->publish_feedback(feedback);
+
+  if (!generate_path(start, end, goal->velocity_scale)) {
+    abort_goal(goal_handle, result, "Goal aborted internally because path generation failed.");
+    return;
+  }
+
+  if (!wait_for_path_execution(goal_handle, result, feedback)) {
+    return;
+  }
+
+  result->success = true;
+  result->message = "Goal succeeded.";
+  goal_handle->succeed(result);
+  RCLCPP_INFO(logger, "%s", result->message.c_str());
+}
+
+MotionProfile NovaPathPlanner::get_motion_profile(
+  const std::vector<double> & start,
+  const std::vector<double> & end,
+  const double scale) const
+{
+  assert(start.size() == end.size() && start.size() == max_joint_velocities.size());
+  // velocity limits are peaks, so scale each joint's duration by how much the easing exceeds its average
+  double duration = 0.0;
+  for (std::size_t i = 0; i < start.size(); ++i) {
+    duration = std::max(
+      duration,
+      MotionProfile::peak_to_average_velocity(easing) * std::abs(end[i] - start[i]) /
+      (scale * max_joint_velocities[i]));
+  }
+  return MotionProfile{easing, duration};
 }
 
 bool NovaPathPlanner::try_get_pose_from_forward_kinematics(
@@ -610,44 +680,30 @@ bool NovaPathPlanner::generate_path(
   const double speed)
 {
   const auto logger = get_node()->get_logger();
-  if (!kinematics_ || !kinematics_->ik) {
-    RCLCPP_ERROR(logger, "Cannot generate a path before kinematics are configured.");
-    return false;
-  }
-  if (!(speed > 0.0)) {
-    RCLCPP_ERROR(logger, "generate_path() requires speed > 0.");
-    return false;
-  }
-
-  const Eigen::Isometry3d & handle0 = start;
-  const Eigen::Isometry3d handle1 = end;
 
   const double distance = (end.translation() - start.translation()).norm();
-  const double execution_time = distance / speed;
-  const double frequency = static_cast<double>(get_update_rate());
-  const int pose_count = std::max(2, static_cast<int>(std::floor(execution_time * frequency)) + 1);
-  const int pose_count_minus_one = pose_count - 1;
+  const MotionProfile motion_profile{easing, distance / speed};
+  const auto progress_samples = sample_progress(motion_profile, static_cast<double>(get_update_rate()));
 
   auto path = std::make_shared<PlannedPath>();
-  path->points.reserve(static_cast<std::size_t>(pose_count));
+  path->points.reserve(progress_samples.size());
 
   RCLCPP_INFO(
     logger,
-    "Generating %d path points for distance %.6fm and execution time %.6fs.",
-    pose_count,
+    "Generating %zu path points for distance %.6fm and execution time %.6fs.",
+    progress_samples.size(),
     distance,
-    execution_time);
+    motion_profile.duration);
 
-  for (int i = 0; i < pose_count; ++i) {
-    const double ik_t = static_cast<double>(i) / static_cast<double>(pose_count_minus_one);
-    const Eigen::Isometry3d pose = lerp3(start, handle0, handle1, end, ik_t);
+  for (const double s : progress_samples) {
+    const Eigen::Isometry3d pose = interpolate(start, end, s);
 
     auto ik_result = kinematics_->ik->get_position_ik(pose, last_pushed_pose, ik_solution_);
     if (!ik_result) {
       RCLCPP_ERROR(
         logger,
-        "Failed to find IK solution at t=%f: %s",
-        ik_t,
+        "Failed to find IK solution at s=%f: %s",
+        s,
         ik_result.error().format().c_str());
       return false;
     }
@@ -674,13 +730,13 @@ bool NovaPathPlanner::generate_path(
     if (!collision_result) {
       RCLCPP_ERROR(
         logger,
-        "Failed to check path collision at t=%f: %s",
-        ik_t,
+        "Failed to check path collision at s=%f: %s",
+        s,
         collision_result.error().format().c_str());
       return false;
     }
     if (*collision_result) {
-      RCLCPP_ERROR(logger, "IK segment self-intersects at t=%f.", ik_t);
+      RCLCPP_ERROR(logger, "IK segment self-intersects at s=%f.", s);
       return false;
     }
 
@@ -692,10 +748,81 @@ bool NovaPathPlanner::generate_path(
   target_pose_ = end;
   has_target_pose_ = true;
   publish_target_pose_to_tf2(get_node()->get_clock()->now(), target_pose_);
+  total_path_points_ = path->points.size();
   remaining_path_points_.store(path->points.size(), std::memory_order_release);
   pending_path_ptr_.set(std::move(path));
   RCLCPP_INFO(logger, "Finished generating the path.");
   return true;
+}
+
+bool NovaPathPlanner::generate_path(
+  const std::vector<double> & start,
+  const std::vector<double> & end,
+  const double velocity_scale)
+{
+  const auto logger = get_node()->get_logger();
+
+  const auto motion_profile = get_motion_profile(start, end, velocity_scale);
+  const auto progress_samples = sample_progress(motion_profile, static_cast<double>(get_update_rate()));
+
+  auto path = std::make_shared<PlannedPath>();
+  path->points.reserve(progress_samples.size());
+
+  RCLCPP_INFO(
+    logger,
+    "Generating %zu path points with execution time %.6fs.",
+    progress_samples.size(),
+    motion_profile.duration);
+
+  const auto collision_result = arm_kinematics::check_path_collision(
+    kinematics_->collision_manager,
+    start,
+    end,
+    params_.self_intersection_max_step_size);
+  if (!collision_result) {
+    RCLCPP_ERROR(
+      logger,
+      "Failed to check path collision: %s",
+      collision_result.error().format().c_str());
+    return false;
+  }
+  if (*collision_result) {
+    RCLCPP_ERROR(logger, "Path self-intersects.");
+    return false;
+  }
+
+  for (const double s : progress_samples) {
+    std::vector<double> next_point(start.size());
+    for (std::size_t j = 0; j < start.size(); ++j) {
+      next_point[j] = (1.0 - s)*start[j] + s*end[j];
+    }
+
+    if (!vector_is_finite(next_point)) {
+      RCLCPP_ERROR(logger, "Somehow interpolated a NaN or Inf joint value at s=%f.", s);
+      return false;
+    }
+
+    path->points.push_back(next_point);
+
+    std::this_thread::yield();
+  }
+
+  total_path_points_ = path->points.size();
+  remaining_path_points_.store(path->points.size(), std::memory_order_release);
+  pending_path_ptr_.set(std::move(path));
+  RCLCPP_INFO(logger, "Finished generating the path.");
+  return true;
+}
+
+
+double NovaPathPlanner::get_path_progress() const
+{
+  if (total_path_points_ == 0) {
+    return 1.0;
+  }
+  const auto remaining = std::min(
+    remaining_path_points_.load(std::memory_order_acquire), total_path_points_);
+  return 1.0 - static_cast<double>(remaining) / static_cast<double>(total_path_points_);
 }
 
 void NovaPathPlanner::clear_path_execution()
@@ -706,6 +833,73 @@ void NovaPathPlanner::clear_path_execution()
     clear_path_requested_.store(false, std::memory_order_release);
     is_path_being_executed_.store(false, std::memory_order_release);
   }
+}
+
+std::optional<std::string> NovaPathPlanner::validate_goal(const ArmPlanTaskPath::Goal & goal)
+{
+  if (!(goal.speed > 0.0)) {
+    return "Goal rejected internally because speed must be > 0, got " + std::to_string(goal.speed);
+  }
+
+  const auto & position = goal.pose.position;
+  const auto & orientation = goal.pose.orientation;
+  if (!vector_is_finite({ 
+      position.x, position.y, position.z,
+      orientation.x, orientation.y, orientation.z, orientation.w
+  })) {
+    return "Goal rejected internally because pose contains NaN or Inf.";
+  }
+
+  return std::nullopt;
+}
+
+
+std::optional<std::string> NovaPathPlanner::validate_goal(const ArmPlanJointPath::Goal & goal)
+{
+  if (!(goal.velocity_scale > 0.0 && goal.velocity_scale <= 1.0)) {
+    return "Goal rejected internally because velocity_scale must be between 0 and 1, got " +
+      std::to_string(goal.velocity_scale);
+  }
+
+  if (!vector_is_finite(goal.joints.position)) {
+    return "Goal rejected internally because joint_positions contains NaN or Inf.";
+  }
+
+  if (goal.joints.position.size() != params_.joint_names.size()) {
+    return "Goal rejected internally because joint_positions size must be " +
+            std::to_string(params_.joint_names.size()) + ", got " +
+            std::to_string(goal.joints.position.size());
+  }
+
+  if (goal.joints.name != params_.joint_names) {
+    return "Goal rejected internally because joint_names does not match the configured joint names.";
+  }
+
+  // check each joints position against its limits
+  for (std::size_t i = 0; i < params_.joint_names.size(); ++i) {
+    const auto & joint_name = params_.joint_names[i];
+    const auto & limits = params_.joint_limits.joint_names_map.at(joint_name);
+    const double position = goal.joints.position[i];
+    if (position < limits.min_position || position > limits.max_position)
+    {
+      return "Goal rejected internally because " + joint_name + " position " +
+             std::to_string(position) + " is outside its limits [" +
+             std::to_string(limits.min_position) + ", " +
+             std::to_string(limits.max_position) + "].";
+    }
+  }
+
+  // check 4bar
+  const auto & four_bar = params_.four_bar_limit;
+  const double goal_four_bar = goal.joints.position[four_bar_joint_a_idx_] - goal.joints.position[four_bar_joint_b_idx_];
+  if (goal_four_bar < four_bar.min_difference || goal_four_bar > four_bar.max_difference) {
+    return "Goal rejected internally because the 4bar (" +
+           four_bar.joint_a + " - " + four_bar.joint_b + " = " + std::to_string(goal_four_bar) +
+           ") is outside its limits [" + std::to_string(four_bar.min_difference) + ", " +
+           std::to_string(four_bar.max_difference) + "].";
+  }
+
+  return std::nullopt;
 }
 
 bool NovaPathPlanner::vector_is_finite(const std::vector<double> & values) const noexcept
@@ -720,25 +914,6 @@ inline Eigen::Vector3d NovaPathPlanner::lerp(const Vector3d & a, const Vector3d 
   return (1.0 - t) * a + t * b;
 }
 
-inline Eigen::Vector3d NovaPathPlanner::lerp2(
-  const Vector3d & a,
-  const Vector3d & b,
-  const Vector3d & c,
-  const double & t)
-{
-  return lerp(lerp(a, b, t), lerp(b, c, t), t);
-}
-
-inline Eigen::Vector3d NovaPathPlanner::lerp3(
-  const Vector3d & a,
-  const Vector3d & b,
-  const Vector3d & c,
-  const Vector3d & d,
-  const double & t)
-{
-  return lerp(lerp2(a, b, c, t), lerp2(b, c, d, t), t);
-}
-
 inline Eigen::Quaterniond NovaPathPlanner::slerp(
   const Eigen::Quaterniond & a,
   const Eigen::Quaterniond & b,
@@ -747,48 +922,17 @@ inline Eigen::Quaterniond NovaPathPlanner::slerp(
   return a.slerp(t, b);
 }
 
-inline Eigen::Quaterniond NovaPathPlanner::slerp2(
-  const Eigen::Quaterniond & a,
-  const Eigen::Quaterniond & b,
-  const Eigen::Quaterniond & c,
-  const double & t)
-{
-  return slerp(slerp(a, b, t), slerp(b, c, t), t);
-}
-
-inline Eigen::Quaterniond NovaPathPlanner::slerp3(
-  const Eigen::Quaterniond & a,
-  const Eigen::Quaterniond & b,
-  const Eigen::Quaterniond & c,
-  const Eigen::Quaterniond & d,
-  const double & t)
-{
-  return slerp(slerp2(a, b, c, t), slerp2(b, c, d, t), t);
-}
-
-inline Eigen::Isometry3d NovaPathPlanner::lerp3(
-  Eigen::Isometry3d a,
-  Eigen::Isometry3d b,
-  Eigen::Isometry3d c,
-  Eigen::Isometry3d d,
+inline Eigen::Isometry3d NovaPathPlanner::interpolate(
+  const Eigen::Isometry3d & a,
+  const Eigen::Isometry3d & b,
   const double t)
 {
   Eigen::Isometry3d transform = Eigen::Isometry3d::Identity();
-
-  transform.translation() = lerp3(
-    a.translation(),
-    b.translation(),
-    c.translation(),
-    d.translation(),
-    t);
-
-  transform.linear() = slerp3(
+  transform.translation() = lerp(a.translation(), b.translation(), t);
+  transform.linear() = slerp(
     Eigen::Quaterniond(a.linear()),
     Eigen::Quaterniond(b.linear()),
-    Eigen::Quaterniond(c.linear()),
-    Eigen::Quaterniond(d.linear()),
     t).toRotationMatrix();
-
   return transform;
 }
 

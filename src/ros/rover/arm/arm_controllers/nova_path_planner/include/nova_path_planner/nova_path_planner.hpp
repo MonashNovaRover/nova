@@ -18,6 +18,7 @@ EDITED:   21/04/2026
 #define NOVA_PATH_PLANNER__NOVA_PATH_PLANNER_HPP_
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -39,7 +40,9 @@ EDITED:   21/04/2026
 #include "arm_kinematics/inverse/inverse_kinematics_plugin.hpp"
 #include "arm_kinematics/plugin_loader.hpp"
 #include "arm_kinematics/utilities/aliases.hpp"
-#include "nova_interfaces/action/arm_plan_path.hpp"
+#include "arm_interfaces/action/arm_plan_task_path.hpp"
+#include "arm_interfaces/action/arm_plan_joint_path.hpp"
+#include "nova_path_planner/motion_profile.hpp"
 #include "visibility_control.h"
 
 // To test in development, run from the root nova_path_planner dir:
@@ -51,8 +54,10 @@ namespace nova_path_planner
 class NovaPathPlanner : public controller_interface::ControllerInterface
 {
 public:
-  using ArmPlanPath = nova_interfaces::action::ArmPlanPath;
-  using GoalHandleArmPlanPath = rclcpp_action::ServerGoalHandle<ArmPlanPath>;
+  using ArmPlanTaskPath = arm_interfaces::action::ArmPlanTaskPath;
+  using ArmPlanJointPath = arm_interfaces::action::ArmPlanJointPath;
+  using GoalHandleArmPlanTaskPath = rclcpp_action::ServerGoalHandle<ArmPlanTaskPath>;
+  using GoalHandleArmPlanJointPath = rclcpp_action::ServerGoalHandle<ArmPlanJointPath>;
   using Vector3d = Eigen::Vector3d;
 
   NovaPathPlanner();
@@ -121,16 +126,64 @@ protected:
 
   void halt();
 
+  template<typename ActionT>
   rclcpp_action::GoalResponse handle_action_goal(
-    const rclcpp_action::GoalUUID & uuid,
-    std::shared_ptr<const ArmPlanPath::Goal> goal);
+    const rclcpp_action::GoalUUID &,
+    std::shared_ptr<const typename ActionT::Goal>)
+  {
+    const auto logger = get_node()->get_logger();
 
-  void handle_action_accepted(const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle);
+    bool expected = false;
+    if (!is_path_being_executed_.compare_exchange_strong(expected, true)) {
+      RCLCPP_ERROR(logger, "Goal rejected because a path is already being executed.");
+      return rclcpp_action::GoalResponse::REJECT;
+    }
 
-  rclcpp_action::CancelResponse handle_action_cancelled(
-    const std::shared_ptr<GoalHandleArmPlanPath> & goal_handle);
+    RCLCPP_INFO(logger, "Received and accepted goal request.");
+    return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+  }
 
-  void execute_action(std::shared_ptr<GoalHandleArmPlanPath> goal_handle);
+  template<typename ActionT>
+  void handle_action_accepted(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<ActionT>> & goal_handle)
+  {
+    RCLCPP_INFO(get_node()->get_logger(), "Spinning up new thread to handle the action.");
+    if (action_thread_ && action_thread_->joinable()) {
+      action_thread_->join();
+    }
+    action_thread_.emplace([this, goal_handle] { execute_action(goal_handle); });
+  }
+
+  template<typename ActionT>
+  rclcpp_action::CancelResponse handle_action_cancel(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<ActionT>> &)
+  {
+    RCLCPP_INFO(get_node()->get_logger(), "Received request to cancel goal.");
+    return rclcpp_action::CancelResponse::ACCEPT;
+  }
+
+  template<typename GoalHandleT, typename ResultT>
+  void abort_goal(
+    const std::shared_ptr<GoalHandleT> & goal_handle,
+    const std::shared_ptr<ResultT> & result,
+    const std::string & message)
+  {
+    clear_path_execution();
+    result->success = false;
+    result->message = message;
+    goal_handle->abort(result);
+    RCLCPP_ERROR(get_node()->get_logger(), "%s", result->message.c_str());
+  }
+
+  void execute_action(std::shared_ptr<GoalHandleArmPlanTaskPath> goal_handle);
+  void execute_action(std::shared_ptr<GoalHandleArmPlanJointPath> goal_handle);
+
+  static constexpr auto easing = MotionProfile::Easing::Smoothstep;
+
+  MotionProfile get_motion_profile(
+    const std::vector<double> & start,
+    const std::vector<double> & end,
+    const double scale) const;
 
   bool try_get_pose_from_forward_kinematics(
     const std::vector<double> & joint_positions,
@@ -142,56 +195,97 @@ protected:
     std::vector<double> & last_pushed_pose,
     double speed);
 
+  bool generate_path(
+    const std::vector<double> & start,
+    const std::vector<double> & end,
+    double velocity_scale);
+
+  template<typename GoalHandleT, typename ResultT, typename FeedbackT>
+  bool wait_for_path_execution(
+    const std::shared_ptr<GoalHandleT> & goal_handle,
+    const std::shared_ptr<ResultT> & result,
+    const std::shared_ptr<FeedbackT> & feedback)
+  {
+    const auto logger = get_node()->get_logger();
+    constexpr auto feedback_period = std::chrono::milliseconds(100);
+    auto last_feedback_time = std::chrono::steady_clock::now();
+
+    feedback->traversing_path = true;
+    feedback->progress = 0.0;
+    goal_handle->publish_feedback(feedback);
+
+    while (is_path_being_executed_.load(std::memory_order_acquire)) {
+      if (goal_handle->is_canceling()) {
+        clear_path_execution();
+        result->success = false;
+        result->message = "Goal canceled.";
+        goal_handle->canceled(result);
+        RCLCPP_INFO(logger, "%s", result->message.c_str());
+        return false;
+      }
+
+      if (!rclcpp::ok()) {
+        clear_path_execution();
+        return false;
+      }
+
+      const auto now = std::chrono::steady_clock::now();
+      if (now - last_feedback_time >= feedback_period) {
+        last_feedback_time = now;
+        feedback->progress = get_path_progress();
+        goal_handle->publish_feedback(feedback);
+      }
+
+      std::this_thread::yield();
+    }
+
+    clear_path_execution();
+    feedback->progress = 1.0;
+    goal_handle->publish_feedback(feedback);
+    return true;
+  }
+
+  double get_path_progress() const;
+
   void clear_path_execution();
+
+  std::optional<std::string> validate_goal(const ArmPlanJointPath::Goal & goal);
+  std::optional<std::string> validate_goal(const ArmPlanTaskPath::Goal & goal);
 
   [[nodiscard]] bool vector_is_finite(const std::vector<double> & values) const noexcept;
 
   static Vector3d lerp(const Vector3d & a, const Vector3d & b, const double & t);
-  static Vector3d lerp2(const Vector3d & a, const Vector3d & b, const Vector3d & c, const double & t);
-  static Vector3d lerp3(
-    const Vector3d & a,
-    const Vector3d & b,
-    const Vector3d & c,
-    const Vector3d & d,
-    const double & t);
 
   static Eigen::Quaterniond slerp(
     const Eigen::Quaterniond & a,
     const Eigen::Quaterniond & b,
     const double & t);
-  static Eigen::Quaterniond slerp2(
-    const Eigen::Quaterniond & a,
-    const Eigen::Quaterniond & b,
-    const Eigen::Quaterniond & c,
-    const double & t);
-  static Eigen::Quaterniond slerp3(
-    const Eigen::Quaterniond & a,
-    const Eigen::Quaterniond & b,
-    const Eigen::Quaterniond & c,
-    const Eigen::Quaterniond & d,
-    const double & t);
 
-  static Eigen::Isometry3d lerp3(
-    Eigen::Isometry3d a,
-    Eigen::Isometry3d b,
-    Eigen::Isometry3d c,
-    Eigen::Isometry3d d,
+  static Eigen::Isometry3d interpolate(
+    const Eigen::Isometry3d & a,
+    const Eigen::Isometry3d & b,
     double t);
+
+  std::size_t four_bar_joint_a_idx_{0};
+  std::size_t four_bar_joint_b_idx_{0};
 
   std::vector<JointHandle> registered_joint_handles_{};
 
   std::shared_ptr<ParamListener> param_listener_{};
   Params params_;
 
-  rclcpp_action::Server<ArmPlanPath>::SharedPtr action_server_{};
+  rclcpp_action::Server<ArmPlanTaskPath>::SharedPtr task_server_{};
+  rclcpp_action::Server<ArmPlanJointPath>::SharedPtr joint_server_{};
   realtime_tools::RealtimeBox<std::shared_ptr<const PlannedPath>> pending_path_ptr_{nullptr};
   std::shared_ptr<const PlannedPath> active_path_{};
   std::size_t active_path_index_{0};
   std::atomic<bool> clear_path_requested_{false};
   std::atomic<std::size_t> remaining_path_points_{0};
+  std::size_t total_path_points_{0};
   std::atomic<bool> is_path_being_executed_{false};
   std::optional<std::thread> action_thread_{};
   std::shared_ptr<tf2_ros::TransformBroadcaster> target_pose_tf_broadcaster_{};
+  std::vector<double> max_joint_velocities;
   Eigen::Isometry3d target_pose_ = Eigen::Isometry3d::Identity();
   bool has_target_pose_ = false;
 

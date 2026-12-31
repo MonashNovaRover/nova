@@ -1,7 +1,7 @@
 nova_path_planner:
   joint_names: {
     type: string_array,
-    default_value: [],
+    default_value: ["j1", "j2", "j3", "j4", "j5", "j6"],
     description: "Names of the joints in the ik. Other arrays in this config must be in the same order.",
   }
   chained_controller_name: {
@@ -11,10 +11,16 @@ nova_path_planner:
     interfaces."
   }
 
-  action_name: {
+  task_action_name: {
     type: string,
-    default_value: "/arm/plan_path",
-    description: "The name of the action to accept path planning requests from."
+    default_value: "/arm/plan_task_path",
+    description: "The name of the action to accept task space path planning requests from."
+  }
+
+  joint_action_name: {
+    type: string,
+    default_value: "/arm/plan_joint_path",
+    description: "The name of the action to accept joint space path planning requests from."
   }
 
   base_link_name: {
@@ -41,6 +47,39 @@ nova_path_planner:
     kinematics solver, by computing in-between steps between poses of at most self_intersection_max_step_size radians
     per joint.",
   }
+
+  joint_limits: 
+    __map_joint_names:
+      max_velocity: {
+        type: double,
+        default_value: 0.0
+      }
+      min_position: {
+        type: double,
+        default_value: 0.0
+      }
+      max_position: {
+        type: double,
+        default_value: 0.0
+      }
+
+  four_bar_limit:
+    joint_a: {
+      type: string, 
+      default_value: "j2"
+    }
+    joint_b: {
+      type: string, 
+      default_value: "j3"
+    }
+    min_difference: {
+      type: double, 
+      default_value: -1.0
+    }
+    max_difference: {
+      type: double, 
+      default_value: 0.8487
+    }
 
 # Shared arm_kinematics configuration is read separately:
 #   - kinematics.forward_kinematics_plugin
