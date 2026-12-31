@@ -142,6 +142,12 @@ export const reduxStores = {
       current_key: "",
     }
   ),
+  armPresetStatusStore: createBifrostStore(
+    { topic: RosTopic.ARM_PRESET_STATUS },
+    {
+      data: "",
+    }
+  ),
 
   // Cameras2 Reducers
   camerasStore: createBifrostStore({ topic: RosTopic.CAMERAS }, { cameras: [] }),

@@ -26,6 +26,7 @@ import {
 } from "../../../components/shared/widgets/ActivatedNodeWidget/ActivatedNodeWidgetConfig.tsx";
 import YoloCameraComponent from "../../../components/auto/ObjectDetection/YoloCameraComponent.tsx";
 import ArmCameraComponent from "../../../components/cameras/CameraComponent/special/ArmCameraComponent.tsx";
+import ArmPresetsCameraComponent from "../../../components/cameras/CameraComponent/special/ArmPresetsCameraComponent.tsx";
 
 /// Defines special components to use for certain cameras
 export const cameraSerialToComponentMap: { [k: string]: FC<BaseCameraComponentProps> } = {
@@ -46,6 +47,7 @@ export const cameraSerialToComponentMap: { [k: string]: FC<BaseCameraComponentPr
   [CameraSerials.AUTO_LEFT]: YoloCameraComponent,
   [CameraSerials.AUTO_BEHIND]: YoloCameraComponent,
   [CameraSerials.ARM_TELEMETRY]: ArmCameraComponent,
+  [CameraSerials.ARM_PRESETS]: ArmPresetsCameraComponent,
 }
 
 /// Function that used the above map to get the component for a specified camera serial

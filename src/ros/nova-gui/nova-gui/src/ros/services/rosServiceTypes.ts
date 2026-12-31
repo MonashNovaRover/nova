@@ -5,6 +5,9 @@ import {
   IRosBlcmdInterfacesBlcmdResetResponse,
   IRosArmInterfacesTypeSequenceRequest,
   IRosArmInterfacesTypeSequenceResponse,
+  IRosArmInterfacesListPresetsResponse,
+  IRosArmInterfacesStringTriggerRequest,
+  IRosArmInterfacesStringTriggerResponse,
   IRosStdSrvsTriggerResponse,
   IRosScienceInterfacesThermalCommandRequest,
   IRosScienceInterfacesThermalCommandResponse,
@@ -74,6 +77,18 @@ export interface RosServiceInterface {
   [RosService.STOP_AUTO_TYPING]: RosServiceMessage<
     EmptyMessage,
     IRosStdSrvsTriggerResponse
+  >;
+  [RosService.ARM_PRESET_LIST]: RosServiceMessage<
+    EmptyMessage,
+    IRosArmInterfacesListPresetsResponse
+  >;
+  [RosService.ARM_PRESET_RECORD]: RosServiceMessage<
+    IRosArmInterfacesStringTriggerRequest,
+    IRosArmInterfacesStringTriggerResponse
+  >;
+  [RosService.ARM_PRESET_GO]: RosServiceMessage<
+    IRosArmInterfacesStringTriggerRequest,
+    IRosArmInterfacesStringTriggerResponse
   >;
 
   // Camera Related
