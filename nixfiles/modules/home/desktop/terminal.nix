@@ -5,11 +5,11 @@ let
 in
 {
   config = lib.mkIf cfg.enable {
-    home.packages = with pkgs; [ blackbox-terminal ghostty ptyxis ];
+    home.packages = with pkgs; [ ptyxis ];
 
-    programs.ssh.extraConfig = ''
-      Host *
-        SetEnv TERM=xterm-256color
-    '';
+    programs.foot = {
+      enable = true;
+      server.enable = true;
+    };
   };
 }
