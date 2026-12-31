@@ -1,5 +1,7 @@
 camera_streamer:
-  ros__parameters:  
+  ros__parameters:
+    # capture_dir: "/home/nova/backup_captures"
+
     serial_pipelines:
       # Development cameras
       anthony-cam:

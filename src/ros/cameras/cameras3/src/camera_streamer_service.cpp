@@ -10,6 +10,7 @@
 #include <any>
 #include <thread>
 #include <cmath>
+#include <filesystem>
 
 #include "rclcpp/rclcpp.hpp"
 #include "std_srvs/srv/empty.hpp"
@@ -91,7 +92,7 @@ class CameraStreamer : public rclcpp::Node
     );
     ips_service_ = this->create_service<camera_msgs::srv::GetIPList>(
       SERVICE_IPS,
-      std::bind(&CameraStreamer::ips_callback, 
+      std::bind(&CameraStreamer::ips_callback,
         this, _1, _2)
     );
 
@@ -232,6 +233,27 @@ class CameraStreamer : public rclcpp::Node
 
       gst_object_unref(webrtc_sink);
     }
+  }
+
+  private: void save_capture(const std::string& serial, const std::string& mime, const guint8* data, gsize size)
+  {
+    std::string capture_dir;
+    if (!this->get_parameter("capture_dir", capture_dir) || capture_dir.empty()) return;
+
+    // file format when saved is specified by mime
+    auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    std::string ext = mime.substr(mime.find('/') + 1);
+    std::filesystem::path path = std::filesystem::path(capture_dir) / (serial + "-" + std::to_string(timestamp) + "." + ext);
+
+    std::error_code ec;
+    std::filesystem::create_directories(capture_dir, ec);
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(data), size);
+    if (!file) {
+      RCLCPP_ERROR(this->get_logger(), "%sFailed to save capture for %s%s%s to %s%s", C_FAIL, C_TITLE, serial.c_str(), C_FAIL, path.c_str(), C_RESET);
+      return;
+    }
+    RCLCPP_INFO(this->get_logger(), "%sSaved capture for %s%s%s to %s%s", C_QUIET, C_TITLE, serial.c_str(), C_QUIET, path.c_str(), C_RESET);
   }
 
   private: void clear_capture_channels(const std::unique_ptr<Pipeline>& pipeline)
@@ -485,6 +507,9 @@ class CameraStreamer : public rclcpp::Node
     GstMapInfo map;
     if (buffer && gst_buffer_map(buffer, &map, GST_MAP_READ)) {
       RCLCPP_DEBUG(this->get_logger(), "%sMapped frame size of capture for %s%s%s: %zu bytes %s", C_QUIET, C_TITLE, serial.c_str(), C_QUIET, map.size, C_RESET);
+
+      // Save locally first in case of network issues
+      save_capture(serial, mime, map.data, map.size);
 
       // Send byte count and mime
       std::string frame_header = "{\"num_bytes\": " + std::to_string(map.size) + ", \"mime\": \"" + mime + "\"}";
