@@ -28,6 +28,7 @@ uniform vec2 uBCR;
 uniform float uBrightness;
 uniform float uContrast;
 uniform float uInvert;
+uniform float uAntiRinging;
 
 in vec2 vTexCoord;
 out vec4 fragColor;
@@ -102,6 +103,29 @@ void main() {
     }
 
     result /= max(totalWeight, 0.00001);
+
+    // Anti-ringing using the 4 central source pixels.
+    vec4 minColor = vec4(1.0);
+    vec4 maxColor = vec4(0.0);
+
+    for (int y = 1; y <= 2; y++) {
+        for (int x = 1; x <= 2; x++) {
+            vec2 samplePos = (
+                base + vec2(float(x - 1), float(y - 1)) + 0.5
+            ) / uSourceSize;
+
+            vec4 c = texture(
+                uVideo,
+                clamp(samplePos, vec2(0.0), vec2(1.0))
+            );
+
+            minColor = min(minColor, c);
+            maxColor = max(maxColor, c);
+        }
+    }
+
+    vec4 clampedResult = clamp(result, minColor, maxColor);
+    result = mix(result, clampedResult, clamp(uAntiRinging, 0.0, 1.0));
 
     vec3 color = result.rgb;
 
@@ -218,6 +242,7 @@ export class VideoUpscaler {
       "uBrightness",
       "uContrast",
       "uInvert",
+      "uAntiRinging",
     ];
 
     this.uniforms = Object.fromEntries(
@@ -277,7 +302,8 @@ export class VideoUpscaler {
     filter: UpscaleFilter,
     brightness = 1,
     contrast = 1,
-    invert = false
+    invert = false,
+    antiRinging = 0.5,
   ) {
     const gl = this.gl;
 
@@ -322,6 +348,7 @@ export class VideoUpscaler {
     gl.uniform1f(this.uniforms.uBrightness, brightness);
     gl.uniform1f(this.uniforms.uContrast, contrast);
     gl.uniform1f(this.uniforms.uInvert, invert ? 1 : 0);
+    gl.uniform1f(this.uniforms.uAntiRinging, antiRinging);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

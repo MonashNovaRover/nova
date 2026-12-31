@@ -7,12 +7,14 @@ export interface CameraVideoProps {
   videoRef: LegacyRef<HTMLVideoElement> | undefined;
   filters: CameraFilters;
   upscaleFilter?: "mitchell" | "catmull-rom" | "b-spline" | "native";
+  antiRinging?: number;
 }
 
 const CameraVideo: React.FC<CameraVideoProps> = ({
   videoRef,
   filters,
   upscaleFilter = "catmull-rom",
+  antiRinging = 0.25,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -66,7 +68,8 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
             upscaleFilter,
             filters.brightness / 100,
             filters.contrast / 100,
-            filters.invertCamera
+            filters.invertCamera,
+            antiRinging,
           );
 
           canvas.style.visibility = "visible";
@@ -109,6 +112,7 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
     filters.brightness,
     filters.contrast,
     filters.invertCamera,
+    antiRinging,
   ]);
 
   return (

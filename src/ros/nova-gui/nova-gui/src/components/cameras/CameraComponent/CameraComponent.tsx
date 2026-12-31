@@ -54,6 +54,7 @@ export interface CameraFilters {
   rotation: number; // between -180 to 180
   contrast: number; // between 0 and 200
   brightness: number; // between 0 and 200
+  antiRinging: number; // between 0 to 1
 }
 
 const getInitialFilters = (cameraSerial: string): CameraFilters => {
