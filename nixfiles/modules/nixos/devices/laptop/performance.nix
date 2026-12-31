@@ -22,7 +22,7 @@ in
     services.fstrim.enable = lib.mkDefault true;
 
     # CPU Scheduler - Prioritizes desktop under load
-    scx-loader = {
+    services.scx-loader = {
       enable = lib.mkDefault true;
       config = {
         default_sched = lib.mkDefault "scx_pandemonium";
