@@ -10,6 +10,9 @@ export const rosServiceMessages = {
   [RosService.READ_RFID]: "std_srvs/srv/Trigger",
   [RosService.START_AUTO_TYPING]: "arm_interfaces/srv/TypeSequence",
   [RosService.STOP_AUTO_TYPING]: "std_srvs/srv/Trigger",
+  [RosService.ARM_PRESET_LIST]: "arm_interfaces/srv/ListPresets",
+  [RosService.ARM_PRESET_RECORD]: "arm_interfaces/srv/StringTrigger",
+  [RosService.ARM_PRESET_GO]: "arm_interfaces/srv/StringTrigger",
 
   // Camera Related
   [RosService.START_CAMS]: "camera_msgs/srv/CameraOperation",

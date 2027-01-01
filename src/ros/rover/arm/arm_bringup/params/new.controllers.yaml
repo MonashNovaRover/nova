@@ -354,6 +354,6 @@ arm:
     ros__parameters:
       update_rate: 10
       joints: ["j1", "j2", "j3", "j4", "j5", "j6"]
-      interfaces: ["velocity", "effort"]
+      interfaces: ["position", "velocity", "effort"]
       publish_dynamic_joint_states: false
       use_local_topics: false

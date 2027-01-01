@@ -23,6 +23,7 @@ export enum RosTopic {
   RFID_DATA = "/electronics/rfid/data",
   KEYBOARD_DATA = "/arm/keyboard/points",
   TYPE_SEQUENCE = "/arm/sequence",
+  ARM_PRESET_STATUS = "/arm/presets/status",
 
   // Camera Related topics
   CAMERAS = "/camera_directory/cameras",

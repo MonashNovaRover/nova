@@ -75,6 +75,7 @@ export interface RootState {
   keyboardTFTrigger: IRosArmInterfacesStringTriggerResponse;
   keyboardDataStore: IRosArmInterfacesKeyboardPoints;
   sequencerDataStore: IRosArmInterfacesSequencerFeedback;
+  armPresetStatusStore: IRosStdMsgsString;
 
   // Camera Stores
   camerasStore: IRosCameraMsgsCameras;

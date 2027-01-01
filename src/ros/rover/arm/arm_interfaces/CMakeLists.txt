@@ -12,6 +12,7 @@ find_package(ament_cmake REQUIRED)
 # find_package(<dependency> REQUIRED)
 find_package(std_msgs)
 find_package(geometry_msgs)
+find_package(sensor_msgs)
 find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -22,10 +23,13 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 
   "srv/ArmConfigInfo.srv"
   "srv/StringTrigger.srv"
+  "srv/ListPresets.srv"
   "srv/KeyPosition.srv"
   "srv/TypeSequence.srv"
+
+  "action/ArmPlanJointPath.action"
   
-  DEPENDENCIES std_msgs geometry_msgs
+  DEPENDENCIES std_msgs geometry_msgs sensor_msgs
 )
 
 if(BUILD_TESTING)

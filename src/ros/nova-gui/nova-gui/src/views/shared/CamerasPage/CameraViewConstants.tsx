@@ -41,6 +41,7 @@ export enum CameraSerials {
   SCIENCE_POWER_CYCLE = "power_cycle",
   SCIENCE_COMBINED = "science_combined",
   ARM_TELEMETRY = "arm_telemetry",
+  ARM_PRESETS = "arm_presets",
 
   MAST_FISHEYE = "mast_fisheye",
   MAST_BELLY = "mast_belly",
@@ -239,7 +240,7 @@ const autoCams = [
 
 export const post_landing_views: CameraViewConfig[] = [
   {
-    cameraSerials: [...mastCams, ...armCams, ...driveCams],
+    cameraSerials: [...mastCams, ...armCams, ...driveCams, CameraSerials.ARM_PRESETS],
     viewTitle: "All Cams",
   },
   {

@@ -60,6 +60,7 @@ export interface RosTopicInterfaces {
   [RosTopic.RFID_DATA]: IRosStdMsgsString;
   [RosTopic.KEYBOARD_DATA]: IRosArmInterfacesKeyboardPoints;
   [RosTopic.TYPE_SEQUENCE]: IRosArmInterfacesSequencerFeedback;
+  [RosTopic.ARM_PRESET_STATUS]: IRosStdMsgsString;
   [RosTopic.ARM_JOY_LEFT]: IRosSensorMsgsJoy;
   [RosTopic.ARM_JOY_RIGHT]: IRosSensorMsgsJoy;
 

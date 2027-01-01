@@ -47,6 +47,7 @@
       nova-auto-bringup
       nova-arm-bringup
       nova-auto-typing
+      nova-arm-presets
       nova-drive-bringup
       nova-rover-description
       nova-gazebo

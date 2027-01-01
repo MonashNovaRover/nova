@@ -25,6 +25,7 @@ export const rosTopicMessages = {
   [RosTopic.RFID_DATA]: "std_msgs/msg/String",
   [RosTopic.KEYBOARD_DATA]: "arm_interfaces/msg/KeyboardPoints",
   [RosTopic.TYPE_SEQUENCE]: "arm_interfaces/msg/SequencerFeedback",
+  [RosTopic.ARM_PRESET_STATUS]: "std_msgs/msg/String",
   [RosTopic.ARM_JOY_LEFT]: "sensor_msgs/msg/Joy",
   [RosTopic.ARM_JOY_RIGHT]: "sensor_msgs/msg/Joy",
 

@@ -15,6 +15,9 @@ export enum RosService {
   READ_RFID = "/electronics/rfid/read",
   START_AUTO_TYPING = '/type_sequence/start',
   STOP_AUTO_TYPING = '/type_sequence/stop',
+  ARM_PRESET_LIST = "/arm/presets/list",
+  ARM_PRESET_RECORD = "/arm/presets/record",
+  ARM_PRESET_GO = "/arm/presets/go",
 
   // Cameras Related
   START_CAMS = "/camera_streamer/stream/start",
