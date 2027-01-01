@@ -1,0 +1,4 @@
+# For setting zoom velocity
+float32 velocity
+---
+bool success

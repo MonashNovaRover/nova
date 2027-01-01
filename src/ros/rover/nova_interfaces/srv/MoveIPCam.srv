@@ -1,0 +1,5 @@
+# For setting pan and tilt velocity
+# [x, y], where x pans and y tilts
+float32[2] velocity
+---
+bool success

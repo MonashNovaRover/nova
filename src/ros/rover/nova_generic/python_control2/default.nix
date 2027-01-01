@@ -20,6 +20,7 @@ buildRosPackage {
   propagatedBuildInputs = [
     rclpy
     python3Packages.jcan
+    python3Packages.onvif-python
     teleop-modular-python-utils
     nova-interfaces
   ];

@@ -8,3 +8,4 @@ from .StepperHardware import StepperHardware
 from .TriggerHardware import TriggerHardware
 from .MultiSensorHardware import MultiSensorHardware
 from .ToggleHardware import ToggleHardware
+from .IPCameraHardware import IPCameraHardware
