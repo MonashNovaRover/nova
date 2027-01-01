@@ -237,7 +237,10 @@ export const CameraComponent = (props: CameraComponentProps) => {
   const cameraVideo = VideoComponent
     // eslint-disable-next-line react-hooks/refs
     ? VideoComponent({videoRef, filters})
-    : <CameraVideo videoRef={videoRef} filters={filters} />;
+    : <CameraVideo videoRef={videoRef} filters={filters} shaderFiles={[
+        //"/shaders/test-sharpen.hook"
+    ]}
+    />;
   return (
     <Card className={` aspect-[${ASPECT_RATIO}] `} ref={cardRef}>
       <div ref={screenshotRef}>{cameraVideo}</div>

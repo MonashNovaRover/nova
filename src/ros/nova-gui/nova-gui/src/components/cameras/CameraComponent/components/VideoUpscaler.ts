@@ -1,3 +1,4 @@
+
 export type UpscaleFilter =
   | "mitchell"
   | "catmull-rom"
@@ -12,11 +13,12 @@ const FILTERS = {
 const vertexShader = `#version 300 es
 in vec2 position;
 in vec2 texCoord;
+
 out vec2 vTexCoord;
 
 void main() {
-  vTexCoord = texCoord;
-  gl_Position = vec4(position, 0.0, 1.0);
+    vTexCoord = texCoord;
+    gl_Position = vec4(position, 0.0, 1.0);
 }`;
 
 const fragmentShader = `#version 300 es
@@ -104,7 +106,6 @@ void main() {
 
     result /= max(totalWeight, 0.00001);
 
-    // Anti-ringing using the 4 central source pixels.
     vec4 minColor = vec4(1.0);
     vec4 maxColor = vec4(0.0);
 
@@ -125,7 +126,12 @@ void main() {
     }
 
     vec4 clampedResult = clamp(result, minColor, maxColor);
-    result = mix(result, clampedResult, clamp(uAntiRinging, 0.0, 1.0));
+
+    result = mix(
+        result,
+        clampedResult,
+        clamp(uAntiRinging, 0.0, 1.0)
+    );
 
     vec3 color = result.rgb;
 
@@ -143,8 +149,12 @@ export class VideoUpscaler {
   private gl: WebGL2RenderingContext;
   private program: WebGLProgram;
   private texture: WebGLTexture;
+  private buffer: WebGLBuffer;
 
-  private uniforms: Record<string, WebGLUniformLocation | null>;
+  private uniforms: Record<
+    string,
+    WebGLUniformLocation | null
+  >;
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", {
@@ -174,6 +184,14 @@ export class VideoUpscaler {
     }
 
     this.texture = texture;
+
+    const buffer = gl.createBuffer();
+
+    if (!buffer) {
+      throw new Error("Unable to create vertex buffer");
+    }
+
+    this.buffer = buffer;
 
     gl.useProgram(this.program);
 
@@ -210,10 +228,13 @@ export class VideoUpscaler {
        1,  1, 1, 1,
     ]);
 
-    const buffer = gl.createBuffer();
-
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      vertices,
+      gl.STATIC_DRAW
+    );
 
     const position = gl.getAttribLocation(
       this.program,
@@ -226,11 +247,13 @@ export class VideoUpscaler {
     );
 
     gl.enableVertexAttribArray(position);
+
     gl.vertexAttribPointer(
       position, 2, gl.FLOAT, false, 16, 0
     );
 
     gl.enableVertexAttribArray(texCoord);
+
     gl.vertexAttribPointer(
       texCoord, 2, gl.FLOAT, false, 16, 8
     );
@@ -263,35 +286,54 @@ export class VideoUpscaler {
       type: number,
       source: string
     ): WebGLShader => {
-      const shader = gl.createShader(type)!;
+      const shader = gl.createShader(type);
+
+      if (!shader) {
+        throw new Error("Unable to create shader");
+      }
 
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
 
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
         const error = gl.getShaderInfoLog(shader);
-        throw new Error(error || "Shader compilation failed");
+
+        gl.deleteShader(shader);
+
+        throw new Error(
+          error || "Shader compilation failed"
+        );
       }
 
       return shader;
     };
 
-    const program = gl.createProgram()!;
+    const vs = compile(gl.VERTEX_SHADER, vertex);
+    const fs = compile(gl.FRAGMENT_SHADER, fragment);
 
-    gl.attachShader(
-      program,
-      compile(gl.VERTEX_SHADER, vertex)
-    );
+    const program = gl.createProgram();
 
-    gl.attachShader(
-      program,
-      compile(gl.FRAGMENT_SHADER, fragment)
-    );
+    if (!program) {
+      throw new Error("Unable to create shader program");
+    }
+
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+
+    gl.bindAttribLocation(program, 0, "position");
+    gl.bindAttribLocation(program, 1, "texCoord");
 
     gl.linkProgram(program);
 
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) || "Link failed");
+      const error = gl.getProgramInfoLog(program);
+
+      gl.deleteProgram(program);
+
+      throw new Error(error || "Shader linking failed");
     }
 
     return program;
@@ -355,6 +397,7 @@ export class VideoUpscaler {
 
   dispose() {
     this.gl.deleteTexture(this.texture);
+    this.gl.deleteBuffer(this.buffer);
     this.gl.deleteProgram(this.program);
   }
 }

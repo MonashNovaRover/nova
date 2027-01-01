@@ -1,13 +1,16 @@
-
 import React, { LegacyRef, useEffect, useRef } from "react";
-import { CameraFilters } from "../CameraComponent.tsx";
-import { VideoUpscaler } from "./VideoUpscaler";
+import { CameraFilters } from "../CameraComponent";
+import { VideoUpscaler, UpscaleFilter } from "./VideoUpscaler";
 
 export interface CameraVideoProps {
   videoRef: LegacyRef<HTMLVideoElement> | undefined;
   filters: CameraFilters;
-  upscaleFilter?: "mitchell" | "catmull-rom" | "b-spline" | "native";
+
+  upscaleFilter?: UpscaleFilter | "native";
   antiRinging?: number;
+
+  // Reserved for the upcoming MPV shader integration.
+  shaderFiles?: string[];
 }
 
 const CameraVideo: React.FC<CameraVideoProps> = ({
@@ -19,7 +22,10 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const scaling = filters.flipCamera ? "scaleX(-1)" : "scaleX(1)";
+  const scaling = filters.flipCamera
+    ? "scaleX(-1)"
+    : "scaleX(1)";
+
   const rotation = `rotate(${filters.rotation}deg)`;
 
   useEffect(() => {
@@ -41,7 +47,9 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
 
     let stopped = false;
     let frameId = 0;
-    let usingVideoFrameCallback = false;
+
+    const supportsVideoFrameCallback =
+      typeof video.requestVideoFrameCallback === "function";
 
     const render = () => {
       if (stopped) return;
@@ -52,12 +60,26 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
         video.videoHeight > 0
       ) {
         const rect = canvas.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-        const width = Math.max(1, Math.round(rect.width * dpr));
-        const height = Math.max(1, Math.round(rect.height * dpr));
+        const dpr = Math.min(
+          window.devicePixelRatio || 1,
+          2
+        );
 
-        if (canvas.width !== width || canvas.height !== height) {
+        const width = Math.max(
+          1,
+          Math.round(rect.width * dpr)
+        );
+
+        const height = Math.max(
+          1,
+          Math.round(rect.height * dpr)
+        );
+
+        if (
+          canvas.width !== width ||
+          canvas.height !== height
+        ) {
           canvas.width = width;
           canvas.height = height;
         }
@@ -69,18 +91,18 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
             filters.brightness / 100,
             filters.contrast / 100,
             filters.invertCamera,
-            antiRinging,
+            antiRinging
           );
 
           canvas.style.visibility = "visible";
         } catch (error) {
           console.error("Upscaling failed:", error);
+          canvas.style.visibility = "hidden";
         }
       }
 
       if (!stopped) {
-        if ("requestVideoFrameCallback" in video) {
-          usingVideoFrameCallback = true;
+        if (supportsVideoFrameCallback) {
           frameId = video.requestVideoFrameCallback(render);
         } else {
           frameId = requestAnimationFrame(render);
@@ -90,7 +112,7 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
 
     canvas.style.visibility = "hidden";
 
-    if ("requestVideoFrameCallback" in video) {
+    if (supportsVideoFrameCallback) {
       frameId = video.requestVideoFrameCallback(render);
     } else {
       frameId = requestAnimationFrame(render);
@@ -99,7 +121,7 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
     return () => {
       stopped = true;
 
-      if (usingVideoFrameCallback) {
+      if (supportsVideoFrameCallback) {
         video.cancelVideoFrameCallback(frameId);
       } else {
         cancelAnimationFrame(frameId);
@@ -116,7 +138,10 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
   ]);
 
   return (
-    <div ref={containerRef} className="relative w-full h-full">
+    <div
+      ref={containerRef}
+      className="relative w-full h-full"
+    >
       <video
         style={{
           transform: `${scaling} ${rotation}`,
@@ -125,7 +150,7 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
             brightness(${filters.brightness}%)
             invert(${filters.invertCamera ? 1 : 0})
           `,
-          visibility: upscaleFilter === "native" ? "visible" : "hidden",
+          visibility: "visible",
         }}
         controls={false}
         autoPlay
