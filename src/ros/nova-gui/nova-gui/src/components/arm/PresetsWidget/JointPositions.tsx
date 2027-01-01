@@ -26,7 +26,7 @@ const JointPositions: React.FC = () => {
     bifrost.syncWithTopic();
   }, [bifrost]);
 
-  // Show "-" when there's no reading, a fake 0.00 would look like a real pose
+  // Show "-" until the first reading, a fake 0.00 would look like a real pose
   const formatPosition = (joint: string) => {
     const hasJoint = jointStates.name.includes(joint);
     const position = getJointPosition(joint, jointStates);
