@@ -42,7 +42,8 @@ class PresetManager(Node):
         self.declare_parameter("source", "real")
         self.source = self.get_parameter("source").value
 
-        # How fast go moves the arm, from 0 to 1
+        # How fast go moves the arm, as a fraction of its top speed.
+        # Has to be above 0 and at most 1, or the planner says no
         self.declare_parameter("velocity_scale", 0.5)
         self.velocity_scale = self.get_parameter("velocity_scale").value
 
@@ -150,7 +151,7 @@ class PresetManager(Node):
 
     def save_presets(self):
         # Write to a .tmp file and swap it in with os.replace (atomic), so a
-        # power cut mid-write can't leave presets.yaml empty or half written
+        # crash mid-write can't leave presets.yaml empty or half written
         tmp_path = self.presets_file + ".tmp"
         with open(tmp_path, "w") as f:
             yaml.safe_dump(self.presets, f, sort_keys=False)
