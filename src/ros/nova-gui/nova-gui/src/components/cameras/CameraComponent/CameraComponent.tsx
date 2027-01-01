@@ -238,7 +238,7 @@ export const CameraComponent = (props: CameraComponentProps) => {
     // eslint-disable-next-line react-hooks/refs
     ? VideoComponent({videoRef, filters})
     : <CameraVideo videoRef={videoRef} filters={filters} shaderFiles={[
-        //"/shaders/test-sharpen.hook"
+        "/shaders/ravu-zoom-ar-r3.hook"
     ]}
     />;
   return (

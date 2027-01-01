@@ -1,26 +1,29 @@
-import React, { LegacyRef, useEffect, useRef } from "react";
+import React, {
+  LegacyRef,
+  useEffect,
+  useRef,
+} from "react";
+
 import { CameraFilters } from "../CameraComponent";
-import { VideoUpscaler, UpscaleFilter } from "./VideoUpscaler";
+import { VideoUpscaler } from "./VideoUpscaler";
 
 export interface CameraVideoProps {
   videoRef: LegacyRef<HTMLVideoElement> | undefined;
   filters: CameraFilters;
-
-  upscaleFilter?: UpscaleFilter | "native";
-  antiRinging?: number;
-
-  // Reserved for the upcoming MPV shader integration.
   shaderFiles?: string[];
 }
 
 const CameraVideo: React.FC<CameraVideoProps> = ({
   videoRef,
   filters,
-  upscaleFilter = "catmull-rom",
-  antiRinging = 0.25,
+  shaderFiles = [],
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const shaderKey = Array.isArray(shaderFiles)
+    ? shaderFiles.join("|")
+    : "";
 
   const scaling = filters.flipCamera
     ? "scaleX(-1)"
@@ -29,113 +32,103 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
   const rotation = `rotate(${filters.rotation}deg)`;
 
   useEffect(() => {
-    if (upscaleFilter === "native") return;
+    if (!shaderKey) return;
 
     const video = containerRef.current?.querySelector("video");
     const canvas = canvasRef.current;
 
     if (!video || !canvas) return;
 
-    let renderer: VideoUpscaler;
-
-    try {
-      renderer = new VideoUpscaler(canvas);
-    } catch (error) {
-      console.error("WebGL initialization failed:", error);
-      return;
-    }
-
+    let renderer: VideoUpscaler | undefined;
     let stopped = false;
     let frameId = 0;
+    let usingVideoFrameCallback = false;
 
-    const supportsVideoFrameCallback =
-      typeof video.requestVideoFrameCallback === "function";
+    canvas.style.visibility = "hidden";
 
     const render = () => {
       if (stopped) return;
 
       if (
         video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-        video.videoWidth > 0 &&
-        video.videoHeight > 0
+        video.videoWidth &&
+        video.videoHeight
       ) {
         const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-        const dpr = Math.min(
-          window.devicePixelRatio || 1,
-          2
-        );
+        const width = Math.max(1, Math.round(rect.width * dpr));
+        const height = Math.max(1, Math.round(rect.height * dpr));
 
-        const width = Math.max(
-          1,
-          Math.round(rect.width * dpr)
-        );
-
-        const height = Math.max(
-          1,
-          Math.round(rect.height * dpr)
-        );
-
-        if (
-          canvas.width !== width ||
-          canvas.height !== height
-        ) {
+        if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
         }
 
-        try {
-          renderer.render(
-            video,
-            upscaleFilter,
-            filters.brightness / 100,
-            filters.contrast / 100,
-            filters.invertCamera,
-            antiRinging
-          );
-
-          canvas.style.visibility = "visible";
-        } catch (error) {
-          console.error("Upscaling failed:", error);
-          canvas.style.visibility = "hidden";
+        if (renderer) {
+          try {
+            renderer.render(video);
+            canvas.style.visibility = "visible";
+          } catch (error) {
+            console.error("Shader rendering failed:", error);
+            canvas.style.visibility = "hidden";
+          }
         }
       }
 
-      if (!stopped) {
-        if (supportsVideoFrameCallback) {
+      if (stopped) return;
+
+      if ("requestVideoFrameCallback" in video) {
+        usingVideoFrameCallback = true;
+        frameId = video.requestVideoFrameCallback(render);
+      } else {
+        frameId = requestAnimationFrame(render);
+      }
+    };
+
+    const initialize = async () => {
+      try {
+        const files = shaderKey.split("|").filter(Boolean);
+
+        const instance = await VideoUpscaler.create(canvas, files);
+
+        if (stopped) {
+          instance.dispose();
+          return;
+        }
+
+        renderer = instance;
+
+        if ("requestVideoFrameCallback" in video) {
+          usingVideoFrameCallback = true;
           frameId = video.requestVideoFrameCallback(render);
         } else {
           frameId = requestAnimationFrame(render);
         }
+      } catch (error) {
+        console.error("Shader initialization failed:", error);
+
+        // Keep the original camera visible.
+        canvas.style.visibility = "hidden";
       }
     };
 
-    canvas.style.visibility = "hidden";
-
-    if (supportsVideoFrameCallback) {
-      frameId = video.requestVideoFrameCallback(render);
-    } else {
-      frameId = requestAnimationFrame(render);
-    }
+    void initialize();
 
     return () => {
       stopped = true;
 
-      if (supportsVideoFrameCallback) {
+      if (usingVideoFrameCallback) {
         video.cancelVideoFrameCallback(frameId);
       } else {
         cancelAnimationFrame(frameId);
       }
 
-      renderer.dispose();
+      renderer?.dispose();
     };
-  }, [
-    upscaleFilter,
-    filters.brightness,
-    filters.contrast,
-    filters.invertCamera,
-    antiRinging,
-  ]);
+  }, [shaderKey]);
+
+  const hasShaders = shaderKey.length > 0;
 
   return (
     <div
@@ -143,6 +136,13 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
       className="relative w-full h-full"
     >
       <video
+        ref={videoRef}
+        autoPlay
+        loop
+        muted
+        playsInline
+        controls={false}
+        className="z-0 w-full h-full object-cover"
         style={{
           transform: `${scaling} ${rotation}`,
           filter: `
@@ -152,16 +152,9 @@ const CameraVideo: React.FC<CameraVideoProps> = ({
           `,
           visibility: "visible",
         }}
-        controls={false}
-        autoPlay
-        loop
-        muted
-        playsInline
-        ref={videoRef}
-        className="z-0 w-full h-full object-cover"
       />
 
-      {upscaleFilter !== "native" && (
+      {hasShaders && (
         <canvas
           ref={canvasRef}
           className="absolute inset-0 z-10 w-full h-full object-cover"
