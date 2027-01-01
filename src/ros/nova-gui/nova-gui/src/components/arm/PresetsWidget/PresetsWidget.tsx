@@ -1,5 +1,5 @@
 import { Button, Card, CardBody, CardHeader, CardProps, Input } from "@heroui/react";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import { RefreshCw } from "react-feather";
 import toast from "react-hot-toast";
 import { useSelector } from "react-redux";
@@ -44,13 +44,18 @@ const PresetsWidget: React.FC<CardProps> = (props) => {
     });
   };
 
-  // Load the list once rosbridge connects.
-  // Don't add listBifrost below, it would keep loading forever
+  // fetchList is new on every render, so if the effect below watched it,
+  // we'd ask the node for the list non-stop. useEffectEvent lets the effect
+  // call it without watching it
+  const onConnected = useEffectEvent(() => {
+    fetchList();
+  });
+
+  // Ask for the list once, when rosbridge connects
   useEffect(() => {
     if (connectionStatus === BifrostConnectionStatus.CONNECTED) {
-      fetchList();
+      onConnected();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionStatus]);
 
   // Get live goStatus updates
