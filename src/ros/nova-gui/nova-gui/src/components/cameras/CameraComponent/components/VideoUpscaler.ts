@@ -1,237 +1,192 @@
+
 import {
-  MPVShader,
-  MPVShaderPass,
-  parseMPVShader,
+  loadMPVShaders,
 } from "./MPVShaderParser";
 
-function float32ToFloat16(value: number): number {
-  const f32 = new Float32Array(1);
-  const u32 = new Uint32Array(f32.buffer);
+import {
+  WebGLFilter,
+} from "./WebGLFilter";
 
-  f32[0] = value;
+import type {
+  MPVShaderPass,
+} from "./MPVShaderParser";
 
-  const bits = u32[0];
-
-  const sign = (bits >>> 16) & 0x8000;
-  let exponent = ((bits >>> 23) & 0xff) - 127 + 15;
-  let mantissa = bits & 0x7fffff;
-
-  if (exponent <= 0) {
-    if (exponent < -10) return sign;
-
-    mantissa = (mantissa | 0x800000) >> (1 - exponent);
-
-    return sign | ((mantissa + 0x1000) >> 13);
-  }
-
-  if (exponent >= 31) {
-    return sign | 0x7c00;
-  }
-
-  mantissa += 0x1000;
-
-  if (mantissa & 0x800000) {
-    mantissa = 0;
-    exponent++;
-
-    if (exponent >= 31) {
-      return sign | 0x7c00;
-    }
-  }
-
-  return sign | (exponent << 10) | (mantissa >> 13);
+export interface VideoFilter {
+  name: string;
+  enabled: boolean;
+  shader: MPVShaderPass;
+  textures?: Record<string, WebGLTexture>;
 }
 
-function decodeLUT(hex: string): Uint16Array {
-  const clean = hex.replace(/\s+/g, "");
+interface ActiveFilter {
+  config: VideoFilter;
+  instance: WebGLFilter;
+}
 
-  if (!/^[0-9a-f]*$/i.test(clean)) {
-    throw new Error("Invalid LUT hexadecimal data.");
+function createEmbeddedLUTTexture(
+  gl: WebGL2RenderingContext,
+  texture: {
+    name: string;
+    size?: string;
+    format?: string;
+    filter?: string;
+    data: string;
   }
+): WebGLTexture {
+  const dimensions = texture.size
+    ?.trim()
+    .split(/\s+/)
+    .map(Number);
 
-  if (clean.length % 8 !== 0) {
+  if (
+    !dimensions ||
+    dimensions.length !== 2 ||
+    !dimensions.every(
+      n => Number.isInteger(n) && n > 0
+    )
+  ) {
     throw new Error(
-      "LUT data must contain complete 32-bit float values."
+      `Invalid LUT dimensions: ${texture.size}`
     );
   }
 
-  const components = new Uint16Array(clean.length / 8);
+  const [width, height] = dimensions;
 
-  const buffer = new ArrayBuffer(4);
-  const view = new DataView(buffer);
+  const format = texture.format?.toLowerCase();
 
-  for (let i = 0; i < components.length; i++) {
-    const raw = Number.parseInt(
-      clean.substring(i * 8, i * 8 + 8),
+  const isFloat32Texture = format === "rgba32f";
+  const isFloat16Texture = format === "rgba16f";
+
+  if (!isFloat32Texture && !isFloat16Texture) {
+    throw new Error(
+      `Unsupported LUT format: ${texture.format}`
+    );
+  }
+
+  const hex = texture.data.replace(/\s+/g, "");
+
+  if (!/^[0-9a-f]+$/i.test(hex)) {
+    throw new Error(
+      `Invalid hexadecimal data in ${texture.name}.`
+    );
+  }
+
+  const pixelCount = width * height * 4;
+
+  // Source data may be float32 even when the GPU
+  // destination format is rgba16f.
+  const float32HexLength = pixelCount * 4 * 2;
+  const float16HexLength = pixelCount * 2 * 2;
+
+  let sourceIsFloat32: boolean;
+
+  if (isFloat32Texture) {
+    if (hex.length !== float32HexLength) {
+      throw new Error(
+        `Invalid LUT data for ${texture.name}. ` +
+        `Expected ${float32HexLength} float32 hex characters, ` +
+        `received ${hex.length}.`
+      );
+    }
+
+    sourceIsFloat32 = true;
+  } else {
+    if (hex.length === float32HexLength) {
+      // rgba16f GPU texture, float32 embedded source.
+      sourceIsFloat32 = true;
+    } else if (hex.length === float16HexLength) {
+      // rgba16f GPU texture, float16 embedded source.
+      sourceIsFloat32 = false;
+    } else {
+      throw new Error(
+        `Invalid LUT data for ${texture.name}. ` +
+        `Expected either ${float16HexLength} or ` +
+        `${float32HexLength} hex characters, ` +
+        `received ${hex.length}.`
+      );
+    }
+  }
+
+  const sourceBytesPerChannel = sourceIsFloat32 ? 4 : 2;
+  const sourceBytes = pixelCount * sourceBytesPerChannel;
+
+  const bytes = new Uint8Array(sourceBytes);
+
+  for (let i = 0; i < sourceBytes; i++) {
+    bytes[i] = parseInt(
+      hex.substring(i * 2, i * 2 + 2),
       16
     );
-
-    // Source hexadecimal represents little-endian bytes.
-    view.setUint32(0, raw, false);
-
-    const float32 = view.getFloat32(0, true);
-
-    components[i] = float32ToFloat16(float32);
-  }
-  return components;
-}
-
-interface EmbeddedLUT {
-  name: string;
-  width: number;
-  height: number;
-  format: string;
-  hex: string;
-}
-
-function extractEmbeddedLUTs(source: string): EmbeddedLUT[] {
-  const lines = source.split(/\r?\n/);
-  const textures: EmbeddedLUT[] = [];
-
-  let current: EmbeddedLUT | null = null;
-  let readingData = false;
-
-  for (const line of lines) {
-    const textureMatch = line.match(
-      /^\s*\/\/!TEXTURE\s+(\S+)/
-    );
-
-    if (textureMatch) {
-      if (current) textures.push(current);
-
-      current = {
-        name: textureMatch[1],
-        width: 0,
-        height: 0,
-        format: "",
-        hex: "",
-      };
-
-      readingData = false;
-      continue;
-    }
-
-    if (!current) continue;
-
-    const sizeMatch = line.match(
-      /^\s*\/\/!SIZE\s+(\d+)\s+(\d+)/
-    );
-
-    if (sizeMatch) {
-      current.width = Number(sizeMatch[1]);
-      current.height = Number(sizeMatch[2]);
-      continue;
-    }
-
-    const formatMatch = line.match(
-      /^\s*\/\/!FORMAT\s+(\S+)/
-    );
-
-    if (formatMatch) {
-      current.format = formatMatch[1];
-      continue;
-    }
-
-    if (/^\s*\/\/!FILTER/.test(line)) {
-      readingData = true;
-      continue;
-    }
-
-    if (readingData && line.trim()) {
-      if (/^[0-9a-fA-F]+$/.test(line.trim())) {
-        current.hex += line.trim();
-      }
-    }
   }
 
-  if (current) textures.push(current);
+  let pixels: Float32Array | Uint16Array;
 
-  return textures;
-}
+  if (sourceIsFloat32) {
+    const view = new DataView(bytes.buffer);
 
-export class VideoUpscaler {
-  private gl: WebGL2RenderingContext;
-  private program: WebGLProgram;
-  private videoTexture: WebGLTexture;
-  private vao: WebGLVertexArrayObject;
-  private buffer: WebGLBuffer;
-  private lut3Texture: WebGLTexture;
-  private lut3ArTexture: WebGLTexture;
+    const values = new Float32Array(pixelCount);
 
-  private uniforms: Map<string, WebGLUniformLocation> =
-    new Map();
+    for (let i = 0; i < pixelCount; i++) {
+      values[i] = view.getFloat32(i * 4, true);
+    }
 
-  private disposed = false;
+    pixels = values;
+  } else {
+    const view = new DataView(bytes.buffer);
 
-  private constructor(
-    private canvas: HTMLCanvasElement,
-    gl: WebGL2RenderingContext,
-    program: WebGLProgram,
-    videoTexture: WebGLTexture,
-    vao: WebGLVertexArrayObject,
-    buffer: WebGLBuffer,
-    lut3Texture: WebGLTexture,
-    lut3ArTexture: WebGLTexture,
+    const values = new Uint16Array(pixelCount);
+
+    for (let i = 0; i < pixelCount; i++) {
+      values[i] = view.getUint16(i * 2, true);
+    }
+
+    pixels = values;
+  }
+
+  const gpuInternalFormat = isFloat32Texture
+    ? gl.RGBA32F
+    : gl.RGBA16F;
+
+  const gpuType = sourceIsFloat32
+    ? gl.FLOAT
+    : gl.HALF_FLOAT;
+
+  const filter =
+    texture.filter?.toUpperCase() === "NEAREST"
+      ? gl.NEAREST
+      : gl.LINEAR;
+
+  if (
+    isFloat32Texture &&
+    filter === gl.LINEAR &&
+    !gl.getExtension("OES_texture_float_linear")
   ) {
-    this.gl = gl;
-    this.program = program;
-    this.videoTexture = videoTexture;
-    this.vao = vao;
-    this.buffer = buffer;
-    this.lut3Texture = lut3Texture;
-    this.lut3ArTexture = lut3ArTexture;
+    throw new Error(
+      `Float32 linear filtering is unavailable for ${texture.name}.`
+    );
   }
 
-  private static createLUTTexture(
-    gl: WebGL2RenderingContext,
-    lut: EmbeddedLUT,
-  ): WebGLTexture {
-    if (lut.format !== "rgba16f") {
-      throw new Error(
-        `Unsupported LUT format: ${lut.format}`
-      );
-    }
+  const glTexture = gl.createTexture();
 
-    const data = decodeLUT(lut.hex);
+  if (!glTexture) {
+    throw new Error(
+      `Failed to allocate LUT: ${texture.name}`
+    );
+  }
 
-    const expectedComponents =
-      lut.width * lut.height * 4;
-
-    const expectedBytes =
-      expectedComponents * 2;
-
-    if (data.length !== expectedComponents) {
-      throw new Error(
-        `Invalid LUT ${lut.name}: expected ${expectedComponents} 16-bit components, received ${data.length}.`
-      );
-    }
-
-    if (data.byteLength !== expectedBytes) {
-      throw new Error(
-        `Invalid LUT byte length: ${data.byteLength}. Expected ${expectedBytes}.`
-      );
-    }
-
-    const texture = gl.createTexture();
-
-    if (!texture) {
-      throw new Error(
-        `Failed to allocate ${lut.name}`
-      );
-    }
-
-    gl.bindTexture(gl.TEXTURE_2D, texture);
+  try {
+    gl.bindTexture(gl.TEXTURE_2D, glTexture);
 
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_MIN_FILTER,
-      gl.LINEAR
+      filter
     );
 
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_MAG_FILTER,
-      gl.LINEAR
+      filter
     );
 
     gl.texParameteri(
@@ -246,39 +201,94 @@ export class VideoUpscaler {
       gl.CLAMP_TO_EDGE
     );
 
-    gl.pixelStorei(
-      gl.UNPACK_ALIGNMENT,
-      1
-    );
-
+    // WebGL converts FLOAT input into the requested
+    // RGBA16F storage format automatically.
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
-      gl.RGBA16F,
-      lut.width,
-      lut.height,
+      gpuInternalFormat,
+      width,
+      height,
       0,
       gl.RGBA,
-      gl.HALF_FLOAT,
-      data
+      gpuType,
+      pixels
     );
 
     const error = gl.getError();
 
     if (error !== gl.NO_ERROR) {
-      gl.deleteTexture(texture);
-
       throw new Error(
-        `Failed uploading ${lut.name}: WebGL error ${error}`
+        `WebGL LUT upload failed for ${texture.name}: ${error}`
       );
     }
 
-    return texture;
+    console.log(
+      `Loaded LUT: ${texture.name}`,
+      {
+        declaredFormat: format,
+        sourceFormat: sourceIsFloat32 ? "float32" : "float16",
+        gpuFormat: isFloat32Texture ? "RGBA32F" : "RGBA16F",
+        dimensions: `${width}x${height}`,
+        filter: filter === gl.LINEAR ? "LINEAR" : "NEAREST",
+      }
+    );
+
+    return glTexture;
+  } catch (error) {
+    gl.deleteTexture(glTexture);
+    throw error;
+  } finally {
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
+}
+
+export class VideoUpscaler {
+  private gl: WebGL2RenderingContext;
+
+  private videoTexture: WebGLTexture;
+
+  private passthroughProgram: WebGLProgram;
+
+  private vao: WebGLVertexArrayObject;
+  private buffer: WebGLBuffer;
+
+  private filters: ActiveFilter[] = [];
+
+  private framebuffers: WebGLFramebuffer[] = [];
+  private renderTextures: WebGLTexture[] = [];
+
+  private targetWidth = 0;
+  private targetHeight = 0;
+
+  private frame = 0;
+  private disposed = false;
+
+  private ownedTextures: WebGLTexture[] = [];
+
+  private constructor(
+    private canvas: HTMLCanvasElement,
+    gl: WebGL2RenderingContext,
+    videoTexture: WebGLTexture,
+    passthroughProgram: WebGLProgram,
+    vao: WebGLVertexArrayObject,
+    buffer: WebGLBuffer,
+  ) {
+    this.gl = gl;
+    this.videoTexture = videoTexture;
+    this.passthroughProgram = passthroughProgram;
+    this.vao = vao;
+    this.buffer = buffer;
+  }
+
+  // --------------------------------------------------
+  // CREATE
+  // --------------------------------------------------
 
   static async create(
     canvas: HTMLCanvasElement,
     shaderFiles: string[],
+    textureAssets: Record<string, WebGLTexture> = {},
   ): Promise<VideoUpscaler> {
     const gl = canvas.getContext("webgl2", {
       alpha: false,
@@ -290,173 +300,25 @@ export class VideoUpscaler {
     });
 
     if (!gl) {
-      throw new Error("WebGL2 unavailable.");
+      throw new Error("WebGL2 is unavailable.");
     }
 
-    const sources = await Promise.all(
-      shaderFiles.map(async (file) => {
-        const response = await fetch(file);
-
-        if (!response.ok) {
-          throw new Error(
-            `Unable to load shader ${file}: ${response.status}`
-          );
-        }
-
-        const source = await response.text();
-
-        if (!source.includes("//!HOOK")) {
-          throw new Error(
-            `Invalid MPV shader: ${file}`
-          );
-        }
-
-        return source;
-      })
+    const gatherExtension = gl.getExtension(
+      "EXT_texture_gather"
     );
 
-    const parsed: MPVShader[] =
-      sources.map(parseMPVShader);
+    console.log("WebGL2:", gl.getParameter(gl.VERSION));
+    console.log("Texture gather extension:", gatherExtension);
 
-    const luts = sources.flatMap(extractEmbeddedLUTs);
-
-    const lut3 = luts.find(
-      lut => lut.name === "ravu_zoom_lut3"
-    );
-
-    const lut3Ar = luts.find(
-      lut => lut.name === "ravu_zoom_lut3_ar"
-    );
-
-    if (!lut3 || !lut3Ar) {
-      throw new Error("Required RAVU LUTs were not found.");
-    }
-
-    const lut3Texture = VideoUpscaler.createLUTTexture(
-      gl,
-      lut3
-    );
-
-    const lut3ArTexture = VideoUpscaler.createLUTTexture(
-      gl,
-      lut3Ar
-    );
-
-    const passes = parsed.flatMap(
-      shader => shader.passes
-    );
-
-    if (!passes.length) {
-      throw new Error("No executable shader passes.");
-    }
-
-    const pass = passes[0];
-
-    // RAVU LUT textures are required.
-    const lutNames = [
-      "ravu_zoom_lut3",
-      "ravu_zoom_lut3_ar",
-    ];
-
-    for (const name of lutNames) {
-      if (
-        !sources.some(source =>
-          source.includes(`//!TEXTURE ${name}`)
-        )
-      ) {
-        throw new Error(
-          `Missing embedded LUT declaration: ${name}`
-        );
-      }
-    }
-
-    const vertexSource = `#version 300 es
-      precision highp float;
-
-      in vec2 position;
-      in vec2 texCoord;
-
-      out vec2 vTexCoord;
-
-      void main() {
-        vTexCoord = texCoord;
-        gl_Position = vec4(position, 0.0, 1.0);
-      }
-    `;
-
-    const fragmentSource =
-      VideoUpscaler.translateMPVShader(pass);
-
-    const compile = (
-      type: number,
-      source: string
-    ): WebGLShader => {
-      const shader = gl.createShader(type);
-
-      if (!shader) {
-        throw new Error("Shader allocation failed.");
-      }
-
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-
-      if (
-        !gl.getShaderParameter(
-          shader,
-          gl.COMPILE_STATUS
-        )
-      ) {
-        const error = gl.getShaderInfoLog(shader);
-        gl.deleteShader(shader);
-
-        throw new Error(
-          `GLSL compilation failed:\n${error}`
-        );
-      }
-
-      return shader;
-    };
-
-    const vs = compile(gl.VERTEX_SHADER, vertexSource);
-    const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
-
-    const program = gl.createProgram();
-
-    if (!program) {
-      throw new Error("Program allocation failed.");
-    }
-
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-
-    gl.bindAttribLocation(program, 0, "position");
-    gl.bindAttribLocation(program, 1, "texCoord");
-
-    gl.linkProgram(program);
-
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-
-    if (
-      !gl.getProgramParameter(
-        program,
-        gl.LINK_STATUS
-      )
-    ) {
-      throw new Error(
-        gl.getProgramInfoLog(program) ??
-        "Program linking failed."
-      );
-    }
-
-    // Create persistent geometry.
     const vao = gl.createVertexArray();
     const buffer = gl.createBuffer();
+    const videoTexture = gl.createTexture();
 
-    if (!vao || !buffer) {
-      throw new Error("Geometry allocation failed.");
+    if (!vao || !buffer || !videoTexture) {
+      throw new Error("WebGL resource allocation failed.");
     }
 
+    // Fullscreen quad.
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
 
@@ -470,259 +332,540 @@ export class VideoUpscaler {
     gl.bufferData(
       gl.ARRAY_BUFFER,
       vertices,
-      gl.STATIC_DRAW
+      gl.STATIC_DRAW,
     );
 
     gl.enableVertexAttribArray(0);
+
     gl.vertexAttribPointer(
-      0, 2, gl.FLOAT, false, 16, 0
+      0,
+      2,
+      gl.FLOAT,
+      false,
+      16,
+      0,
     );
 
     gl.enableVertexAttribArray(1);
+
     gl.vertexAttribPointer(
-      1, 2, gl.FLOAT, false, 16, 8
+      1,
+      2,
+      gl.FLOAT,
+      false,
+      16,
+      8,
     );
 
     gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-    // Video input texture.
-    const videoTexture = gl.createTexture();
-
-    if (!videoTexture) {
-      throw new Error("Video texture allocation failed.");
-    }
-
-    gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+    // Camera texture.
+    gl.bindTexture(
+      gl.TEXTURE_2D,
+      videoTexture,
+    );
 
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_MIN_FILTER,
-      gl.LINEAR
+      gl.LINEAR,
     );
 
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_MAG_FILTER,
-      gl.LINEAR
+      gl.LINEAR,
     );
 
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_WRAP_S,
-      gl.CLAMP_TO_EDGE
+      gl.CLAMP_TO_EDGE,
     );
 
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_WRAP_T,
-      gl.CLAMP_TO_EDGE
+      gl.CLAMP_TO_EDGE,
     );
+
+    // Passthrough shader.
+    const passthroughProgram =
+      this.createPassthroughProgram(gl);
 
     const instance = new VideoUpscaler(
       canvas,
       gl,
-      program,
       videoTexture,
+      passthroughProgram,
       vao,
       buffer,
-      lut3Texture,
-      lut3ArTexture,
     );
 
-    instance.initializeUniforms();
+    try {
+      const shaders = await loadMPVShaders(shaderFiles);
 
-    return instance;
-  }
+      // Share embedded LUTs between shader passes.
+      const loadedTextures = new Map<string, WebGLTexture>();
 
-  private static translateMPVShader(
-    pass: MPVShaderPass
-  ): string {
-    let source = pass.source;
+      for (const shader of shaders) {
+        for (const pass of shader.passes) {
+          const textures: Record<string, WebGLTexture> = {};
 
-    // Replace MPV texture references with WebGL uniforms.
-    source = source.replace(
-      /\bHOOKED_raw\b/g,
-      "uVideo"
-    );
+          for (const texture of shader.textures) {
+            let glTexture = loadedTextures.get(texture.name);
 
-    source = source.replace(
-      /\bHOOKED_pos\b/g,
-      "vTexCoord"
-    );
+            if (!glTexture) {
+              glTexture = textureAssets[texture.name];
 
-    source = source.replace(
-      /\bHOOKED_size\b/g,
-      "uVideoSize"
-    );
+              if (!glTexture) {
+                glTexture = createEmbeddedLUTTexture(
+                  gl,
+                  texture
+                );
 
-    source = source.replace(
-      /\bHOOKED_pt\b/g,
-      "uVideoTexel"
-    );
+                instance.ownedTextures.push(glTexture);
+              }
 
-    source = source.replace(
-      /\bHOOKED_mul\b/g,
-      "vec4(1.0)"
-    );
+              loadedTextures.set(texture.name, glTexture);
+            }
 
-    // Build a WebGL2 fragment shader.
-    return `#version 300 es
+            textures[texture.name] = glTexture;
+          }
 
-      precision highp float;
-      precision highp int;
+          // Resolve external LUT bindings that have no embedded declaration.
+          for (const binding of pass.bindings) {
+            if (
+              binding.startsWith("ravu_zoom_lut") &&
+              !textures[binding]
+            ) {
+              const glTexture = textureAssets[binding];
 
-      uniform sampler2D uVideo;
-      uniform sampler2D ravu_zoom_lut3;
-      uniform sampler2D ravu_zoom_lut3_ar;
+              if (!glTexture) {
+                throw new Error(
+                  `Missing LUT texture asset: ${binding}`
+                );
+              }
 
-      uniform vec2 uVideoSize;
-      uniform vec2 uVideoTexel;
+              textures[binding] = glTexture;
+            }
+          }
 
-      in vec2 vTexCoord;
-      out vec4 fragColor;
-
-      float sampleLuma(sampler2D tex, vec2 uv) {
-        vec3 rgb = texture(tex, uv).rgb;
-
-        return dot(
-          rgb,
-          vec3(0.2126, 0.7152, 0.0722)
-        );
+          instance.addFilter({
+            name: pass.description,
+            enabled: true,
+            shader: pass,
+            textures,
+          });
+        }
       }
-
-      vec4 textureGatherOffset(
-        sampler2D tex,
-        vec2 coord,
-        ivec2 offset,
-        int component
-      ) {
-        ivec2 size = textureSize(tex, 0);
-
-        ivec2 base = ivec2(
-            floor(coord * vec2(size) - 0.5)
-        ) + offset;
-
-        ivec2 maxCoord = size - ivec2(1);
-
-        ivec2 p0 = clamp(
-            base + ivec2(0, 1),
-            ivec2(0),
-            maxCoord
-        );
-
-        ivec2 p1 = clamp(
-            base + ivec2(1, 1),
-            ivec2(0),
-            maxCoord
-        );
-
-        ivec2 p2 = clamp(
-            base + ivec2(1, 0),
-            ivec2(0),
-            maxCoord
-        );
-
-        ivec2 p3 = clamp(
-            base + ivec2(0, 0),
-            ivec2(0),
-            maxCoord
-        );
-
-        return vec4(
-          texelFetch(tex, p0, 0)[component],
-          texelFetch(tex, p1, 0)[component],
-          texelFetch(tex, p2, 0)[component],
-          texelFetch(tex, p3, 0)[component]
-        );
-      }
-
-      ${source}
-
-      void main() {
-        vec3 original = texture(uVideo, vTexCoord).rgb;
-
-        float originalLuma = dot(
-          original,
-          vec3(0.2126, 0.7152, 0.0722)
-        );
-
-        float enhancedLuma = hook().r;
-
-        vec3 outputColor = original + vec3(enhancedLuma - originalLuma);
-
-        fragColor = vec4(
-          clamp(outputColor, 0.0, 1.0),
-          1.0
-        );
-      }
-    `;
-  }
-
-  private initializeUniforms() {
-    const gl = this.gl;
-
-    gl.useProgram(this.program);
-
-    const names = [
-      "uVideo",
-      "ravu_zoom_lut3",
-      "ravu_zoom_lut3_ar",
-      "uVideoSize",
-      "uVideoTexel",
-    ];
-
-    names.forEach((name, index) => {
-      const location =
-        gl.getUniformLocation(this.program, name);
-
-      if (location) {
-        this.uniforms.set(name, location);
-      }
-    });
-
-    const textureUnits = [
-      ["uVideo", 0],
-      ["ravu_zoom_lut3", 1],
-      ["ravu_zoom_lut3_ar", 2],
-    ] as const;
-
-    for (const [name, unit] of textureUnits) {
-      const location = this.uniforms.get(name);
-
-      if (location) {
-        gl.uniform1i(location, unit);
-      }
+      return instance;
+    } catch (error) {
+      instance.dispose();
+      throw error;
     }
   }
 
-  render(video: HTMLVideoElement) {
-    if (this.disposed) return;
+  // --------------------------------------------------
+  // PASSTHROUGH PROGRAM
+  // --------------------------------------------------
 
-    const gl = this.gl;
+  private static createPassthroughProgram(
+    gl: WebGL2RenderingContext,
+  ): WebGLProgram {
+    const vertexSource = `#version 300 es
+precision highp float;
 
-    if (!video.videoWidth || !video.videoHeight) {
+layout(location = 0) in vec2 position;
+layout(location = 1) in vec2 texCoord;
+
+out vec2 vTexCoord;
+
+void main() {
+    vTexCoord = texCoord;
+    gl_Position = vec4(position, 0.0, 1.0);
+}
+`;
+
+    const fragmentSource = `#version 300 es
+precision highp float;
+
+in vec2 vTexCoord;
+
+uniform sampler2D uVideo;
+
+out vec4 fragColor;
+
+void main() {
+    fragColor = texture(uVideo, vTexCoord);
+}
+`;
+
+    const compile = (
+      type: number,
+      source: string,
+    ): WebGLShader => {
+      const shader = gl.createShader(type);
+
+      if (!shader) {
+        throw new Error("Shader allocation failed.");
+      }
+
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+
+      if (
+        !gl.getShaderParameter(
+          shader,
+          gl.COMPILE_STATUS,
+        )
+      ) {
+        const error = gl.getShaderInfoLog(shader);
+
+        gl.deleteShader(shader);
+
+        throw new Error(
+          `Passthrough shader compilation failed:\n${error}`,
+        );
+      }
+
+      return shader;
+    };
+
+    const vertexShader = compile(
+      gl.VERTEX_SHADER,
+      vertexSource,
+    );
+
+    const fragmentShader = compile(
+      gl.FRAGMENT_SHADER,
+      fragmentSource,
+    );
+
+    const program = gl.createProgram();
+
+    if (!program) {
+      gl.deleteShader(vertexShader);
+      gl.deleteShader(fragmentShader);
+
+      throw new Error(
+        "Passthrough program allocation failed.",
+      );
+    }
+
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+
+    gl.linkProgram(program);
+
+    gl.deleteShader(vertexShader);
+    gl.deleteShader(fragmentShader);
+
+    if (
+      !gl.getProgramParameter(
+        program,
+        gl.LINK_STATUS,
+      )
+    ) {
+      const error = gl.getProgramInfoLog(program);
+
+      gl.deleteProgram(program);
+
+      throw new Error(
+        `Passthrough linking failed:\n${error}`,
+      );
+    }
+
+    gl.useProgram(program);
+
+    const location = gl.getUniformLocation(
+      program,
+      "uVideo",
+    );
+
+    if (location !== null) {
+      gl.uniform1i(location, 0);
+    }
+
+    return program;
+  }
+
+  // --------------------------------------------------
+  // FILTER MANAGEMENT
+  // --------------------------------------------------
+
+  addFilter(filter: VideoFilter) {
+    if (this.disposed) {
+      throw new Error("Renderer has been disposed.");
+    }
+
+    if (
+      this.filters.some(
+        f => f.config.name === filter.name,
+      )
+    ) {
+      throw new Error(
+        `Filter "${filter.name}" already exists.`,
+      );
+    }
+
+    const instance = WebGLFilter.create(
+      this.gl,
+      {
+        name: filter.name,
+        pass: filter.shader,
+        textures: filter.textures,
+      },
+    );
+
+    this.filters.push({
+      config: filter,
+      instance,
+    });
+  }
+
+  removeFilter(name: string) {
+    const index = this.filters.findIndex(
+      f => f.config.name === name,
+    );
+
+    if (index === -1) return;
+
+    this.filters[index].instance.dispose();
+
+    this.filters.splice(index, 1);
+  }
+
+  setFilterEnabled(
+    name: string,
+    enabled: boolean,
+  ) {
+    const filter = this.filters.find(
+      f => f.config.name === name,
+    );
+
+    if (filter) {
+      filter.config.enabled = enabled;
+    }
+  }
+
+  getFilters(): VideoFilter[] {
+    return this.filters.map(
+      f => f.config,
+    );
+  }
+
+  // --------------------------------------------------
+  // FRAMEBUFFER MANAGEMENT
+  // --------------------------------------------------
+
+  private ensureTargets(
+    width: number,
+    height: number,
+  ) {
+    if (
+      width === this.targetWidth &&
+      height === this.targetHeight &&
+      this.framebuffers.length === 2
+    ) {
       return;
     }
+
+    const gl = this.gl;
+
+    this.destroyTargets();
+
+    this.targetWidth = width;
+    this.targetHeight = height;
+
+    try {
+      for (let i = 0; i < 2; i++) {
+        const texture = gl.createTexture();
+        const framebuffer = gl.createFramebuffer();
+
+        if (!texture || !framebuffer) {
+          if (texture) gl.deleteTexture(texture);
+          if (framebuffer) gl.deleteFramebuffer(framebuffer);
+
+          throw new Error(
+            "Framebuffer allocation failed.",
+          );
+        }
+
+        gl.bindTexture(
+          gl.TEXTURE_2D,
+          texture,
+        );
+
+        gl.texParameteri(
+          gl.TEXTURE_2D,
+          gl.TEXTURE_MIN_FILTER,
+          gl.LINEAR,
+        );
+
+        gl.texParameteri(
+          gl.TEXTURE_2D,
+          gl.TEXTURE_MAG_FILTER,
+          gl.LINEAR,
+        );
+
+        gl.texParameteri(
+          gl.TEXTURE_2D,
+          gl.TEXTURE_WRAP_S,
+          gl.CLAMP_TO_EDGE,
+        );
+
+        gl.texParameteri(
+          gl.TEXTURE_2D,
+          gl.TEXTURE_WRAP_T,
+          gl.CLAMP_TO_EDGE,
+        );
+
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA8,
+          width,
+          height,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          null,
+        );
+
+        gl.bindFramebuffer(
+          gl.FRAMEBUFFER,
+          framebuffer,
+        );
+
+        gl.framebufferTexture2D(
+          gl.FRAMEBUFFER,
+          gl.COLOR_ATTACHMENT0,
+          gl.TEXTURE_2D,
+          texture,
+          0,
+        );
+
+        const status = gl.checkFramebufferStatus(
+          gl.FRAMEBUFFER,
+        );
+
+        if (status !== gl.FRAMEBUFFER_COMPLETE) {
+          gl.deleteTexture(texture);
+          gl.deleteFramebuffer(framebuffer);
+
+          throw new Error(
+            `Incomplete framebuffer: ${status}`,
+          );
+        }
+
+        this.renderTextures.push(texture);
+        this.framebuffers.push(framebuffer);
+      }
+    } catch (error) {
+      this.destroyTargets();
+      throw error;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+  }
+
+  private destroyTargets() {
+    const gl = this.gl;
+
+    for (const texture of this.renderTextures) {
+      gl.deleteTexture(texture);
+    }
+
+    for (const framebuffer of this.framebuffers) {
+      gl.deleteFramebuffer(framebuffer);
+    }
+
+    this.renderTextures = [];
+    this.framebuffers = [];
+
+    this.targetWidth = 0;
+    this.targetHeight = 0;
+  }
+
+  // --------------------------------------------------
+  // ORIGINAL CAMERA RENDERING
+  // --------------------------------------------------
+
+  private drawOriginal() {
+    const gl = this.gl;
+
+    gl.bindFramebuffer(
+      gl.FRAMEBUFFER,
+      null,
+    );
 
     gl.viewport(
       0,
       0,
       this.canvas.width,
-      this.canvas.height
+      this.canvas.height,
     );
 
-    gl.useProgram(this.program);
+    gl.useProgram(this.passthroughProgram);
+
+    gl.activeTexture(gl.TEXTURE0);
+
+    gl.bindTexture(
+      gl.TEXTURE_2D,
+      this.videoTexture,
+    );
+
+    gl.bindVertexArray(this.vao);
+
+    gl.drawArrays(
+      gl.TRIANGLE_STRIP,
+      0,
+      4,
+    );
+
+    gl.bindVertexArray(null);
+  }
+
+  // --------------------------------------------------
+  // MAIN RENDER LOOP
+  // --------------------------------------------------
+
+  render(video: HTMLVideoElement) {
+    if (this.disposed) return;
+
+    if (
+      !video.videoWidth ||
+      !video.videoHeight
+    ) {
+      return;
+    }
+
+    const gl = this.gl;
+
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+
+    if (!width || !height) return;
 
     // Upload camera frame.
     gl.activeTexture(gl.TEXTURE0);
+
     gl.bindTexture(
       gl.TEXTURE_2D,
-      this.videoTexture
+      this.videoTexture,
     );
 
     gl.pixelStorei(
       gl.UNPACK_FLIP_Y_WEBGL,
-      true
+      true,
+    );
+
+    gl.pixelStorei(
+      gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,
+      false,
     );
 
     gl.texImage2D(
@@ -731,64 +874,80 @@ export class VideoUpscaler {
       gl.RGBA,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
-      video
+      video,
     );
 
-    const sizeLocation =
-      this.uniforms.get("uVideoSize");
+    const activeFilters = this.filters.filter(
+      f => f.config.enabled,
+    );
 
-    if (sizeLocation) {
-      gl.uniform2f(
-        sizeLocation,
-        video.videoWidth,
-        video.videoHeight
-      );
+    // No filters: original camera.
+    if (!activeFilters.length) {
+      this.drawOriginal();
+      this.frame++;
+      return;
     }
 
-    const texelLocation =
-      this.uniforms.get("uVideoTexel");
-
-    if (texelLocation) {
-      gl.uniform2f(
-        texelLocation,
-        1 / video.videoWidth,
-        1 / video.videoHeight
-      );
-    }
-
-    // Bind original camera frame.
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      this.videoTexture
-    );
-
-    // Bind RAVU LUT 3.
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      this.lut3Texture
-    );
-
-    // Bind RAVU LUT 3 aspect-ratio table.
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(
-      gl.TEXTURE_2D,
-      this.lut3ArTexture
-    );
+    // Allocate output targets.
+    this.ensureTargets(width, height);
 
     gl.bindVertexArray(this.vao);
 
-    gl.drawArrays(
-      gl.TRIANGLE_STRIP,
-      0,
-      4
+    let input = this.videoTexture;
+
+    let inputWidth = video.videoWidth;
+    let inputHeight = video.videoHeight;
+
+    // Execute filters in order.
+    for (
+      let i = 0;
+      i < activeFilters.length;
+      i++
+    ) {
+      const filter = activeFilters[i];
+
+      const isLast =
+        i === activeFilters.length - 1;
+
+      // Alternate framebuffer targets.
+      const targetIndex = i % 2;
+
+      const output = isLast
+        ? null
+        : this.framebuffers[targetIndex];
+
+      filter.instance.render({
+        input,
+        output,
+        width,
+        height,
+        inputWidth,
+        inputHeight,
+        frame: this.frame,
+        textures: filter.config.textures ?? {},
+      });
+
+      // The next filter samples the preceding result.
+      if (!isLast) {
+        input = this.renderTextures[targetIndex];
+        inputWidth = width;
+        inputHeight = height;
+      }
+    }
+
+    gl.bindVertexArray(null);
+
+    gl.bindFramebuffer(
+      gl.FRAMEBUFFER,
+      null,
     );
 
-    gl.bindVertexArray(null);
-
-    gl.bindVertexArray(null);
+    this.frame++;
   }
+
+  // --------------------------------------------------
+  // CLEANUP
+  // --------------------------------------------------
 
   dispose() {
     if (this.disposed) return;
@@ -797,12 +956,29 @@ export class VideoUpscaler {
 
     const gl = this.gl;
 
+    for (const filter of this.filters) {
+      filter.instance.dispose();
+    }
+
+    this.filters = [];
+
+    this.destroyTargets();
+
     gl.deleteTexture(this.videoTexture);
-    gl.deleteTexture(this.lut3Texture);
-    gl.deleteTexture(this.lut3ArTexture);
+
+    gl.deleteProgram(
+      this.passthroughProgram,
+    );
 
     gl.deleteBuffer(this.buffer);
+
     gl.deleteVertexArray(this.vao);
-    gl.deleteProgram(this.program);
+
+    // Delete textures created from embedded shader data.
+    for (const texture of this.ownedTextures) {
+      gl.deleteTexture(texture);
+    }
+
+    this.ownedTextures = [];
   }
 }
