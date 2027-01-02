@@ -232,6 +232,47 @@ function createEmbeddedLUTTexture(
   }
 }
 
+async function loadBlueNoiseTexture(
+  gl: WebGL2RenderingContext
+): Promise<WebGLTexture> {
+  const image = new Image();
+
+  image.src = "/textures/BlueNoise64Tiled.png";
+
+  await image.decode();
+
+  const texture = gl.createTexture();
+
+  if (!texture) {
+    throw new Error("Failed to create blue-noise texture.");
+  }
+
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGB8,
+    gl.RGB,
+    gl.UNSIGNED_BYTE,
+    image
+  );
+
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+
+  gl.bindTexture(gl.TEXTURE_2D, null);
+
+  return texture;
+}
+
 export class VideoUpscaler {
   private gl: WebGL2RenderingContext;
 
@@ -280,7 +321,7 @@ export class VideoUpscaler {
     textureAssets: Record<string, WebGLTexture> = {},
   ): Promise<VideoUpscaler> {
     const gl = canvas.getContext("webgl2", {
-      alpha: false,
+      alpha: true,
       antialias: false,
       depth: false,
       stencil: false,
@@ -402,6 +443,24 @@ export class VideoUpscaler {
     try {
       const shaders = await loadMPVShaders(shaderFiles);
 
+      // Load blue noise only if requested.
+      const needsBlueNoise = shaders.some(shader =>
+        shader.passes.some(pass =>
+          pass.bindings.includes("blue_noise")
+        )
+      );
+
+      if (needsBlueNoise && !textureAssets.blue_noise) {
+        const blueNoise = await loadBlueNoiseTexture(gl);
+
+        textureAssets = {
+          ...textureAssets,
+          blue_noise: blueNoise,
+        };
+
+        instance.ownedTextures.push(blueNoise);
+      }
+
       // Share embedded LUTs between shader passes.
       const loadedTextures = new Map<string, WebGLTexture>();
 
@@ -430,21 +489,21 @@ export class VideoUpscaler {
             textures[texture.name] = glTexture;
           }
 
-          // Resolve external LUT bindings that have no embedded declaration.
+          // Resolve external texture bindings
           for (const binding of pass.bindings) {
-            if (
-              binding.startsWith("ravu_zoom_lut") &&
-              !textures[binding]
-            ) {
-              const glTexture = textureAssets[binding];
+            if (textures[binding]) continue;
 
-              if (!glTexture) {
-                throw new Error(
-                  `Missing LUT texture asset: ${binding}`
-                );
-              }
+            const glTexture = textureAssets[binding];
 
+            if (glTexture) {
               textures[binding] = glTexture;
+              continue;
+            }
+
+            if (binding.startsWith("ravu_zoom_lut")) {
+              throw new Error(
+                `Missing LUT texture asset: ${binding}`
+              );
             }
           }
 

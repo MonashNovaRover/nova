@@ -34,6 +34,7 @@ export class WebGLFilter {
   private samplers: string[];
 
   private disposed = false;
+  private isLumaPass: boolean;
 
   readonly name: string;
 
@@ -41,20 +42,20 @@ export class WebGLFilter {
     private gl: WebGL2RenderingContext,
     options: WebGLFilterOptions,
     program: WebGLProgram,
-    samplers: string[]
+    samplers: string[],
+    isLumaPass: boolean
   ) {
     this.name = options.name;
     this.program = program;
     this.samplers = samplers;
+    this.isLumaPass = isLumaPass;
   }
 
   static create(
     gl: WebGL2RenderingContext,
     options: WebGLFilterOptions
   ): WebGLFilter {
-    const translation = MPVShaderTranslator.translate(
-      options.pass
-    );
+    const translation = MPVShaderTranslator.translate(options.pass);
 
     const vertexShader = this.compileShader(
       gl,
@@ -181,16 +182,14 @@ export class WebGLFilter {
       }
     }
 
-    // Reserve texture units for all shader samplers.
     let unit = 0;
 
     for (const name of this.samplers) {
       const location = this.uniforms.get(name);
 
-      if (location !== null) {
-        gl.uniform1i(location, unit);
-      }
+      if (location === undefined) continue;
 
+      gl.uniform1i(location, unit);
       unit++;
     }
   }
@@ -229,13 +228,17 @@ export class WebGLFilter {
 
     this.bindTexture(primaryName, input);
 
-    const isLumaPass =
-      this.samplers.includes("uHooked");
-
     const lumaLocation = this.uniforms.get("uLumaPass");
 
+    if (lumaLocation !== undefined) {
+      gl.uniform1i(
+        lumaLocation,
+        this.isLumaPass ? 1 : 0
+      );
+    }
+
     if (lumaLocation) {
-      gl.uniform1i(lumaLocation, isLumaPass ? 1 : 0);
+      gl.uniform1i(lumaLocation, this.isLumaPass ? 1 : 0);
     }
 
     // Bind additional LUTs and declared textures.
@@ -296,15 +299,15 @@ export class WebGLFilter {
   ) {
     const gl = this.gl;
 
-    const unit = this.samplers.indexOf(name);
+    const samplerIndex = this.samplers.indexOf(name);
 
-    if (unit < 0) {
+    if (samplerIndex === -1) {
       throw new Error(
         `Unknown sampler: ${name}`
       );
     }
 
-    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.activeTexture(gl.TEXTURE0 + samplerIndex);
 
     gl.bindTexture(
       gl.TEXTURE_2D,
@@ -319,7 +322,7 @@ export class WebGLFilter {
   ) {
     const location = this.uniforms.get(name);
 
-    if (location !== null) {
+    if (location !== undefined) {
       this.gl.uniform2f(location, x, y);
     }
   }
@@ -333,7 +336,7 @@ export class WebGLFilter {
   ) {
     const location = this.uniforms.get(name);
 
-    if (location !== null) {
+    if (location !== undefined) {
       this.gl.uniform4f(
         location,
         x,
@@ -350,7 +353,7 @@ export class WebGLFilter {
   ) {
     const location = this.uniforms.get(name);
 
-    if (location !== null) {
+    if (location !== undefined) {
       this.gl.uniform1f(location, value);
     }
   }

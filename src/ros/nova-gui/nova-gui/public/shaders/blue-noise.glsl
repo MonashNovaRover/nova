@@ -1,0 +1,34 @@
+// Blue Noise Dithering
+// Single pass, designed for realtime video.
+//
+//!HOOK SCALED
+//!BIND HOOKED
+//!BIND blue_noise
+//!DESC blue-noise-dither
+
+#define DITHER_STRENGTH 0.5
+
+vec4 hook()
+{
+    vec4 color = HOOKED_texOff(0);
+
+    // Screen-space coordinates.
+    vec2 noiseSize = vec2(64.0, 64.0);
+
+    vec2 noiseUV = mod(
+        gl_FragCoord.xy,
+        noiseSize
+    ) / noiseSize;
+
+    // Independent RGB blue-noise values.
+    vec3 noise = texture(blue_noise, noiseUV).rgb;
+
+    // Center noise around zero.
+    noise = noise - 0.5;
+
+    // Add sub-quantization noise.
+    // 0.5 = half an 8-bit code value.
+    color.rgb += noise * (DITHER_STRENGTH / 255.0);
+
+    return color;
+}

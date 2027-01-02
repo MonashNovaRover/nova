@@ -4,6 +4,7 @@ export interface ShaderTranslation {
   fragmentSource: string;
   uniforms: string[];
   samplers: string[];
+  isLumaPass: boolean;
 }
 
 const VERTEX_SOURCE = `#version 300 es
@@ -215,9 +216,10 @@ void main() {
         "uHookedSize",
         "uHookedTexel",
         "uOutputSize",
-        ...(isLumaPass ? ["uLumaPass"] : []),
+        "uLumaPass",
       ],
       samplers,
+      isLumaPass
     };
   }
 
@@ -272,6 +274,7 @@ void main() {
       "random",
     ],
     samplers: ["uInput"],
+    isLumaPass: false,
   };
 }
 

@@ -241,6 +241,7 @@ export const CameraComponent = (props: CameraComponentProps) => {
       "/shaders/deband.glsl",
       "/shaders/ravu-zoom-ar-r3.hook",
       "/shaders/adaptive-sharpen.glsl",
+      "/shaders/blue-noise.glsl",
     ]}
     />;
   return (

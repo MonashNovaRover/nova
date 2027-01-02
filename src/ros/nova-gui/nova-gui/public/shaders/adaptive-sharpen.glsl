@@ -1,4 +1,4 @@
-// Copyright (c) 2015-2020, bacondither
+// Copyright (c) 2015-2021, bacondither
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -22,46 +22,41 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Adaptive sharpen - version 2020-11-14
-// Tuned for use post-resize, EXPECTS FULL RANGE GAMMA LIGHT (requires ps >= 3.0)
+// Adaptive sharpen - version 2021-10-17
+// Tuned for use post-resize
 
-//!HOOK SCALED
+//!HOOK MAIN
 //!BIND HOOKED
 //!DESC adaptive-sharpen
 
 //--------------------------------------- Settings ------------------------------------------------
 
-#define curve_height    0.85                 // Main control of sharpening strength [>0]
+#define curve_height    1.0                  // Main control of sharpening strength [>0]
                                              // 0.3 <-> 2.0 is a reasonable range of values
 
 #define overshoot_ctrl  false                // Allow for higher overshoot if the current edge pixel
                                              // is surrounded by similar edge pixels
 
-#define video_level_out false                // True to preserve BTB & WTW (minor summation error)
-                                             // Normally it should be set to false
-
 // Defined values under this row are "optimal" DO NOT CHANGE IF YOU DO NOT KNOW WHAT YOU ARE DOING!
 
 #define curveslope      0.5                  // Sharpening curve slope, high edge values
 
-#define L_overshoot     0.003                // Max light overshoot before compression [>0.001]
 #define L_compr_low     0.167                // Light compression, default (0.167=~6x)
 #define L_compr_high    0.334                // Light compression, surrounded by edges (0.334=~3x)
 
-#define D_overshoot     0.009                // Max dark overshoot before compression [>0.001]
 #define D_compr_low     0.250                // Dark compression, default (0.250=4x)
 #define D_compr_high    0.500                // Dark compression, surrounded by edges (0.500=2x)
 
 #define scale_lim       0.1                  // Abs max change before compression [>0.01]
 #define scale_cs        0.056                // Compression slope above scale_lim
 
-#define pm_p            0.5                  // Power mean p-value [>0-1.0]
+#define pm_p            1.0                  // Power mean p-value [>0-1.0]
 //-------------------------------------------------------------------------------------------------
 
 #define max4(a,b,c,d)  ( max(max(a, b), max(c, d)) )
 
 // Soft if, fast linear approx
-#define soft_if(a,b,c) ( sat((a + b + c + 0.025455)/(maxedge + 0.013636) - 0.85) )
+#define soft_if(a,b,c) ( sat((a + b + c + 0.056/2.5)/(maxedge + 0.03/2.5) - 0.85) )
 
 // Soft limit, modified tanh approx
 #define soft_lim(v,s)  ( sat(abs(v/s)*(27.0 + pow(v/s, 2.0))/(27.0 + 9.0*pow(v/s, 2.0)))*s )
@@ -70,13 +65,17 @@
 #define wpmean(a,b,w)  ( pow(w*pow(abs(a), pm_p) + abs(1.0-w)*pow(abs(b), pm_p), (1.0/pm_p)) )
 
 // Get destination pixel values
-#define get(x,y)       ( sat(HOOKED_texOff(vec2(x, y)).rgb) )
+#define get(x,y)       ( HOOKED_texOff(vec2(x, y)).rgb )
 #define sat(x)         ( clamp(x, 0.0, 1.0) )
-#define dxdy(val)      ( length(fwidth(val)) ) // edgemul = 2.2
+#define dxdy(val)      ( length(fwidth(val)) ) // =~1/2.5 hq edge without c_comp
 
-#define CtL(RGB)       ( dot(RGB*RGB, vec3(0.2126, 0.7152, 0.0722)) )
+#ifdef LUMA_tex
+#define CtL(RGB)       RGB.x
+#else
+#define CtL(RGB)       ( sqrt(dot(sat(RGB)*sat(RGB), vec3(0.2126, 0.7152, 0.0722))) )
+#endif
 
-#define b_diff(pix)    ( abs(blur-c[pix]) )
+#define b_diff(pix)    ( (blur-luma[pix])*(blur-luma[pix]) )
 
 vec4 hook() {
 
@@ -97,11 +96,19 @@ vec4 hook() {
                           dxdy(c[5]),  dxdy(c[6]),  dxdy(c[7]),  dxdy(c[8]),  dxdy(c[9]),
                           dxdy(c[10]), dxdy(c[11]), dxdy(c[12]));
 
-    // Blur, gauss 3x3
-    vec3  blur   = (2.0 * (c[2]+c[4]+c[5]+c[7]) + (c[1]+c[3]+c[6]+c[8]) + 4.0 * c[0]) / 16.0;
+    // RGB to luma
+    float luma[25] = float[](CtL(c[0]), CtL(c[1]), CtL(c[2]), CtL(c[3]), CtL(c[4]), CtL(c[5]), CtL(c[6]),
+                             CtL(c[7]),  CtL(c[8]),  CtL(c[9]),  CtL(c[10]), CtL(c[11]), CtL(c[12]),
+                             CtL(c[13]), CtL(c[14]), CtL(c[15]), CtL(c[16]), CtL(c[17]), CtL(c[18]),
+                             CtL(c[19]), CtL(c[20]), CtL(c[21]), CtL(c[22]), CtL(c[23]), CtL(c[24]));
 
-    // Contrast compression, center = 0.5, scaled to 1/3
-    float c_comp = sat(0.266666681f + 0.9*exp2(dot(blur, vec3(-7.4/3.0))));
+    float c0_Y = luma[0];
+
+    // Blur, gauss 3x3
+    float  blur   = (2.0 * (luma[2]+luma[4]+luma[5]+luma[7]) + (luma[1]+luma[3]+luma[6]+luma[8]) + 4.0 * luma[0]) / 16.0;
+
+    // Contrast compression, center = 0.5
+    float c_comp = sat(0.266666681f + 0.9*exp2(blur * blur * -7.4));
 
     // Edge detection
     // Relative matrix weights
@@ -110,10 +117,10 @@ vec4 hook() {
     // [  1,  5,  6,  5,  1  ]
     // [      4,  5,  4      ]
     // [          1          ]
-    float edge = length( 1.38*b_diff(0)
-                       + 1.15*(b_diff(2) + b_diff(4) + b_diff(5) + b_diff(7))
-                       + 0.92*(b_diff(1) + b_diff(3) + b_diff(6) + b_diff(8))
-                       + 0.23*(b_diff(9) + b_diff(10) + b_diff(11) + b_diff(12)) ) * c_comp;
+    float edge = ( 1.38*b_diff(0)
+                 + 1.15*(b_diff(2) + b_diff(4) + b_diff(5) + b_diff(7))
+                 + 0.92*(b_diff(1) + b_diff(3) + b_diff(6) + b_diff(8))
+                 + 0.23*(b_diff(9) + b_diff(10) + b_diff(11) + b_diff(12)) ) * c_comp;
 
     vec2 cs = vec2(L_compr_low,  D_compr_low);
 
@@ -136,14 +143,6 @@ vec4 hook() {
         cs = mix(cs, vec2(L_compr_high, D_compr_high), sat(2.4002*sbe - 2.282));
     }
 
-    // RGB to luma
-    float luma[25] = float[](CtL(c[0]), CtL(c[1]), CtL(c[2]), CtL(c[3]), CtL(c[4]), CtL(c[5]), CtL(c[6]),
-                             CtL(c[7]),  CtL(c[8]),  CtL(c[9]),  CtL(c[10]), CtL(c[11]), CtL(c[12]),
-                             CtL(c[13]), CtL(c[14]), CtL(c[15]), CtL(c[16]), CtL(c[17]), CtL(c[18]),
-                             CtL(c[19]), CtL(c[20]), CtL(c[21]), CtL(c[22]), CtL(c[23]), CtL(c[24]));
-                             
-    float c0_Y = sqrt(luma[0]);
-
     // Precalculated default squared kernel weights
     const vec3 w1 = vec3(0.5,           1.0, 1.41421356237); // 0.25, 1.0, 2.0
     const vec3 w2 = vec3(0.86602540378, 1.0, 0.54772255751); // 0.75, 1.0, 0.3
@@ -153,15 +152,15 @@ vec4 hook() {
 
     // Use lower weights for pixels in a more active area relative to center pixel area
     // This results in narrower and less visible overshoots around sharp edges
-    float modif_e0 = 3.0 * e[0] + 0.0090909;
+    float modif_e0 = 3.0 * e[0] + 0.02/2.5;
 
     float weights[12]  = float[](( min(modif_e0/e[1],  dW.y) ),
-                                 ( dW.x ),                  
+                                 ( dW.x ),
                                  ( min(modif_e0/e[3],  dW.y) ),
-                                 ( dW.x ),                  
-                                 ( dW.x ),                  
+                                 ( dW.x ),
+                                 ( dW.x ),
                                  ( min(modif_e0/e[6],  dW.y) ),
-                                 ( dW.x ),                  
+                                 ( dW.x ),
                                  ( min(modif_e0/e[8],  dW.y) ),
                                  ( min(modif_e0/e[9],  dW.z) ),
                                  ( min(modif_e0/e[10], dW.z) ),
@@ -180,17 +179,17 @@ vec4 hook() {
 
     for (int pix = 0; pix < 12; ++pix)
     {
-        float lowthr = clamp((29.04*e[pix + 1] - 0.221), 0.01, 1.0);
+        float lowthr = sat((20.*4.5*c_comp*e[pix + 1] - 0.221));
 
-        neg_laplace += luma[pix+1] * weights[pix] * lowthr;
+        neg_laplace += luma[pix+1] * luma[pix+1] * weights[pix] * lowthr;
         weightsum   += weights[pix] * lowthr;
         lowthrsum   += lowthr / 12.0;
     }
 
-    neg_laplace = inversesqrt(weightsum / neg_laplace);
+    neg_laplace = sqrt(neg_laplace / weightsum);
 
     // Compute sharpening magnitude function
-    float sharpen_val = curve_height/(curve_height*curveslope*pow(edge, 3.5) + 0.625);
+    float sharpen_val = curve_height/(curve_height*curveslope*edge + 0.625);
 
     // Calculate sharpening diff and scale
     float sharpdiff = (c0_Y - neg_laplace)*(lowthrsum*sharpen_val + 0.01);
@@ -216,56 +215,16 @@ vec4 hook() {
         luma[i2-1] = min(temp, luma[i2-1]);
     }
 
-    for (int i1 = 1; i1 < 24-1; i1 += 2)
-    {
-        temp = luma[i1];
-        luma[i1]   = min(luma[i1], luma[i1+1]);
-        luma[i1+1] = max(temp, luma[i1+1]);
-    }
-
-    for (int i2 = 24-1; i2 > 1; i2 -= 2)
-    {
-        temp = luma[1];
-        luma[1]    = min(luma[1], luma[i2]);
-        luma[i2]   = max(temp, luma[i2]);
-
-        temp = luma[24-1];
-        luma[24-1] = max(luma[24-1], luma[i2-1]);
-        luma[i2-1] = min(temp, luma[i2-1]);
-    }
-
-    float nmax = (max(sqrt(luma[23]), c0_Y)*2.0 + sqrt(luma[24]))/3.0;
-    float nmin = (min(sqrt(luma[1]),  c0_Y)*2.0 + sqrt(luma[0]))/3.0;
-
-    float min_dist  = min(abs(nmax - c0_Y), abs(c0_Y - nmin));
-    float pos_scale = min_dist + L_overshoot;
-    float neg_scale = min_dist + D_overshoot;
-
-    pos_scale = min(pos_scale, scale_lim*(1.0 - scale_cs) + pos_scale*scale_cs);
-    neg_scale = min(neg_scale, scale_lim*(1.0 - scale_cs) + neg_scale*scale_cs);
+    float min_dist  = min(abs(luma[24] - c0_Y), abs(c0_Y - luma[0]));
+    min_dist = min(min_dist, scale_lim*(1.0 - scale_cs) + min_dist*scale_cs);
 
     // Soft limited anti-ringing with tanh, wpmean to control compression slope
-    sharpdiff = wpmean(max(sharpdiff, 0.0), soft_lim( max(sharpdiff, 0.0), pos_scale ), cs.x )
-              - wpmean(min(sharpdiff, 0.0), soft_lim( min(sharpdiff, 0.0), neg_scale ), cs.y );
-
-    // Preserve original RGB chromaticity.
-    float originalY = dot(
-        original.rgb,
-        vec3(0.2126, 0.7152, 0.0722)
-    );
-
-    vec3 result = original.rgb;
-
-    if (originalY > 0.00001) {
-        float ratio = sharpenedY / originalY;
-
-        result = original.rgb * ratio;
-
-        // Prevent RGB channel clipping.
-        result = clamp(result, 0.0, 1.0);
-    } else {
-        result = vec3(sharpenedY);
-    }
-
-    return vec4(result, original.a);
+    sharpdiff = wpmean(max(sharpdiff, 0.0), soft_lim( max(sharpdiff, 0.0), min_dist ), cs.x )
+              - wpmean(min(sharpdiff, 0.0), soft_lim( min(sharpdiff, 0.0), min_dist ), cs.y );
+    
+    float sharpdiff_lim = sat(c0_Y + sharpdiff) - c0_Y;
+    /*float satmul = (c0_Y + max(sharpdiff_lim*0.9, sharpdiff_lim)*1.03 + 0.03)/(c0_Y + 0.03);
+    vec3 res = c0_Y + sharpdiff_lim + (c[0] - c0_Y)*satmul;
+    */
+    return vec4(sharpdiff_lim + c[0], HOOKED_texOff(0).a);
 }

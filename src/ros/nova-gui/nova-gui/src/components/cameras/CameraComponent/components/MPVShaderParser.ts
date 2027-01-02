@@ -257,12 +257,13 @@ export function parseMPVShader(input: string): MPVShader {
     });
   }
 
-  // Validate declared texture bindings.
+  // Validate declared texture bindings
   for (const pass of passes) {
     for (const binding of pass.bindings) {
       if (
         binding === "HOOKED" ||
         binding === "MAIN" ||
+        binding === "blue_noise" ||
         textures.some(t => t.name === binding) ||
         binding.startsWith("ravu_zoom_lut")
       ) {
