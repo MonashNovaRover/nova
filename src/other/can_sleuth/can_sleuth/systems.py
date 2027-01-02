@@ -7,7 +7,7 @@ Can Sleuth / Simulator
 Helper functions for creating all devices in payloads/
 systems.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-EDITED BY: Orlando Chamberlain
+EDITED BY: Orlando Chamberlain, Nageeb Moin
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 '''
 
@@ -21,6 +21,9 @@ from can_sleuth.devices import sensor_emulator
 from can_sleuth.devices import led as LED #gotta rename some things
 from can_sleuth.devices import battery
 from can_sleuth.devices import battery_emulator
+from can_sleuth.devices import qcmd_tracer
+from can_sleuth.devices import qcmd_emulator
+from can_sleuth.devices import bb_science_tracer
 
 def assert_vcan(interface):
     if not os.path.isdir(f"/sys/devices/virtual/net/{interface}"):
@@ -85,21 +88,48 @@ def led(interface = "can0", emulate=False):
     devices = [LED.LEDStrip("led", interface)]
     return devices
 
+def excavation_construction25_26(interface="can0", emulate=False):
+    """The Excavation and Construction payload, driven by a single QCMD.
+
+    Motor CAN IDs are as per section 4.1.1 of the ARCh 2026 CAN Bus Reference Sheet.
+    """
+    motorNames = {
+            0x0D1: "bucket",
+            0x0C1: "arms",
+            0x0D2: "forklift",
+            0x0C2: "spare",
+            }
+
+    devices = [qcmd_tracer.QCMD("E&C QCMD", interface, motorNames)]
+
+    if emulate:
+        assert_vcan(interface)
+        devices.append(qcmd_emulator.QCMDEmulator("E&C QCMD (emu)", interface, motorNames))
+
+    return devices
+
 def science25_26(interface="can1", emulate=False):
-    canId = 0x4FF
-    
-    def update_function(state:int) -> int:
-        """
-            Randomly generates current sensor data 
-        """
-        #generate random signed integer between 0x7FFF - 0x80000 (-32767, 32767)
-        return random.randint(-32767, 32767)
+    """The Space Resources (science) payload.
 
+    BB Science Board CAN IDs are as per section 5.2 of the ARCh 2026 CAN Bus Reference Sheet.
+    """
+    devices = [bb_science_tracer.BBScienceBoard("SR BB board", interface)]
 
-    assert_vcan(interface)
-    currentSensor = sensor_emulator.SensorEmulator("current sensor_emulator", canId, interface, "current", "amps", 0, update_function)
+    if emulate:
+        canId = 0x4FF
 
-    return [currentSensor]
+        def update_function(state:int) -> int:
+            """
+                Randomly generates current sensor data
+            """
+            #generate random signed integer between 0x7FFF - 0x80000 (-32767, 32767)
+            return random.randint(-32767, 32767)
+
+        assert_vcan(interface)
+        currentSensor = sensor_emulator.SensorEmulator("current sensor_emulator", canId, interface, "current", "amps", 0, update_function)
+        devices.append(currentSensor)
+
+    return devices
 
     
 
@@ -110,6 +140,7 @@ allSystems = {
         "drive25_26": drive25_26,
         "taipan_spherical": taipan_spherical,
         "science25_26": science25_26,
+        "ec25_26": excavation_construction25_26,
         "led": led
         }
 

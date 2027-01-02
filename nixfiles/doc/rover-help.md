@@ -157,7 +157,7 @@ Put the .mbtiles in ~/maps. Then run:
 
 ## Using can sleuth
 
-examples: `can_sleuth taipan` `can_sleuth drive`
+examples: `can_sleuth taipan` `can_sleuth drive` `can_sleuth ec25_26` (excavation & construction QCMD)
 
 Run it without specifying a payload to see usage instructions.
 
@@ -167,7 +167,8 @@ You can also run it from a build:
 
 If you do `can_sleuth -e taipan` it will emulate the payload
 and send fake telemetry messages. You probably only want this
-on vcan.
+on vcan. (The QCMD sends no telemetry, so `-e ec25_26` only shows
+what each motor would be doing.)
 
 ## Using can viewer:
 
