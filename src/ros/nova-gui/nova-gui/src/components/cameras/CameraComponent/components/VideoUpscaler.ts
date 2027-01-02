@@ -200,16 +200,6 @@ export class VideoUpscaler {
     const expectedBytes =
       expectedComponents * 2;
 
-    console.log("RAVU LUT validation:", {
-      name: lut.name,
-      width: lut.width,
-      height: lut.height,
-      expectedComponents,
-      actualComponents: data.length,
-      expectedBytes,
-      actualBytes: data.byteLength,
-    });
-
     if (data.length !== expectedComponents) {
       throw new Error(
         `Invalid LUT ${lut.name}: expected ${expectedComponents} 16-bit components, received ${data.length}.`
@@ -283,13 +273,6 @@ export class VideoUpscaler {
       );
     }
 
-    console.log("RAVU LUT successfully uploaded:", {
-      name: lut.name,
-      dimensions: `${lut.width}x${lut.height}`,
-      components: data.length,
-      bytes: data.byteLength,
-    });
-
     return texture;
   }
 
@@ -337,26 +320,6 @@ export class VideoUpscaler {
 
     const luts = sources.flatMap(extractEmbeddedLUTs);
 
-    for (const lut of luts) {
-      console.log("RAW LUT:", {
-        name: lut.name,
-        width: lut.width,
-        height: lut.height,
-        format: lut.format,
-        hexCharacters: lut.hex.length,
-        expectedHexCharacters:
-          lut.width * lut.height * 4 * 4,
-      });
-    }
-
-    for (const lut of luts) {
-      console.log("LUT DATA SAMPLE:", {
-        name: lut.name,
-        first64: lut.hex.substring(0, 64),
-        first128: lut.hex.substring(0, 128),
-      });
-    }
-
     const lut3 = luts.find(
       lut => lut.name === "ravu_zoom_lut3"
     );
@@ -378,15 +341,6 @@ export class VideoUpscaler {
       gl,
       lut3Ar
     );
-
-    console.log("Embedded RAVU LUTs:", luts.map(lut => ({
-      name: lut.name,
-      width: lut.width,
-      height: lut.height,
-      format: lut.format,
-      hexCharacters: lut.hex.length,
-      decodedBytes: lut.hex.length / 2,
-    })));
 
     const passes = parsed.flatMap(
       shader => shader.passes
@@ -644,33 +598,44 @@ export class VideoUpscaler {
       ) {
         ivec2 size = textureSize(tex, 0);
 
-        vec2 texel = 1.0 / vec2(size);
-        vec2 p = coord + vec2(offset) * texel;
+        ivec2 base = ivec2(
+            floor(coord * vec2(size) - 0.5)
+        ) + offset;
 
-        vec2 halfTexel = texel * 0.5;
+        ivec2 maxCoord = size - ivec2(1);
 
-        float a = sampleLuma(
-          tex,
-          p + vec2(-halfTexel.x, -halfTexel.y)
+        ivec2 p0 = clamp(
+            base + ivec2(0, 1),
+            ivec2(0),
+            maxCoord
         );
 
-        float b = sampleLuma(
-          tex,
-          p + vec2(halfTexel.x, -halfTexel.y)
+        ivec2 p1 = clamp(
+            base + ivec2(1, 1),
+            ivec2(0),
+            maxCoord
         );
 
-        float c = sampleLuma(
-          tex,
-          p + vec2(halfTexel.x, halfTexel.y)
+        ivec2 p2 = clamp(
+            base + ivec2(1, 0),
+            ivec2(0),
+            maxCoord
         );
 
-        float d = sampleLuma(
-          tex,
-          p + vec2(-halfTexel.x, halfTexel.y)
+        ivec2 p3 = clamp(
+            base + ivec2(0, 0),
+            ivec2(0),
+            maxCoord
         );
 
-        return vec4(a, b, c, d);
+        return vec4(
+          texelFetch(tex, p0, 0)[component],
+          texelFetch(tex, p1, 0)[component],
+          texelFetch(tex, p2, 0)[component],
+          texelFetch(tex, p3, 0)[component]
+        );
       }
+
       ${source}
 
       void main() {
@@ -833,10 +798,11 @@ export class VideoUpscaler {
     const gl = this.gl;
 
     gl.deleteTexture(this.videoTexture);
+    gl.deleteTexture(this.lut3Texture);
+    gl.deleteTexture(this.lut3ArTexture);
+
     gl.deleteBuffer(this.buffer);
     gl.deleteVertexArray(this.vao);
-    gl.deleteTexture(this.videoTexture);
-    gl.deleteTexture(this.lut3Texture);
     gl.deleteProgram(this.program);
   }
 }
