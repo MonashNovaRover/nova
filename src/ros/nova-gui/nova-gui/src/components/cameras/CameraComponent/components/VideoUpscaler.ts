@@ -223,17 +223,6 @@ function createEmbeddedLUTTexture(
       );
     }
 
-    console.log(
-      `Loaded LUT: ${texture.name}`,
-      {
-        declaredFormat: format,
-        sourceFormat: sourceIsFloat32 ? "float32" : "float16",
-        gpuFormat: isFloat32Texture ? "RGBA32F" : "RGBA16F",
-        dimensions: `${width}x${height}`,
-        filter: filter === gl.LINEAR ? "LINEAR" : "NEAREST",
-      }
-    );
-
     return glTexture;
   } catch (error) {
     gl.deleteTexture(glTexture);
@@ -303,12 +292,19 @@ export class VideoUpscaler {
       throw new Error("WebGL2 is unavailable.");
     }
 
+    const floatColorBuffer = gl.getExtension(
+      "EXT_color_buffer_float"
+    );
+
+    if (!floatColorBuffer) {
+      throw new Error(
+        "Floating-point framebuffer support is unavailable."
+      );
+    }
+
     const gatherExtension = gl.getExtension(
       "EXT_texture_gather"
     );
-
-    console.log("WebGL2:", gl.getParameter(gl.VERSION));
-    console.log("Texture gather extension:", gatherExtension);
 
     const vao = gl.createVertexArray();
     const buffer = gl.createBuffer();
@@ -725,12 +721,12 @@ void main() {
         gl.texImage2D(
           gl.TEXTURE_2D,
           0,
-          gl.RGBA8,
+          gl.RGBA16F,
           width,
           height,
           0,
           gl.RGBA,
-          gl.UNSIGNED_BYTE,
+          gl.HALF_FLOAT,
           null,
         );
 

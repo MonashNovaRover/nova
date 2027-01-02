@@ -48,7 +48,7 @@ export class MPVShaderTranslator {
   ): ShaderTranslation {
     if (
       !pass.hooks.length ||
-      !pass.hooks.some(h => ["MAIN", "LUMA"].includes(h))
+      !pass.hooks.some(h => ["MAIN", "LUMA", "SCALED"].includes(h))
     ) {
       throw new Error("Unsupported MPV shader hook.");
     }
@@ -103,18 +103,43 @@ export class MPVShaderTranslator {
     #define HOOKED_map(pos) ((vec2(pos) + vec2(0.5)) / uOutputSize)
 
     vec4 hookedGatherOffset(vec2 pos, ivec2 offset) {
-        ivec2 base = ivec2(pos * uHookedSize);
         ivec2 size = ivec2(uHookedSize);
+
+        // Match GLSL textureGatherOffset's 2x2 footprint.
+        ivec2 base = ivec2(floor(pos * uHookedSize - 0.5));
+
         ivec2 p = base + offset;
 
-        vec4 result;
+        ivec2 p00 = clamp(
+            p + ivec2(0, 1),
+            ivec2(0),
+            size - 1
+        );
 
-        result.x = texelFetch(uHooked, clamp(p + ivec2(0, 0), ivec2(0), size - 1), 0).r;
-        result.y = texelFetch(uHooked, clamp(p + ivec2(1, 0), ivec2(0), size - 1), 0).r;
-        result.z = texelFetch(uHooked, clamp(p + ivec2(0, 1), ivec2(0), size - 1), 0).r;
-        result.w = texelFetch(uHooked, clamp(p + ivec2(1, 1), ivec2(0), size - 1), 0).r;
+        ivec2 p10 = clamp(
+            p + ivec2(1, 1),
+            ivec2(0),
+            size - 1
+        );
 
-        return result;
+        ivec2 p01 = clamp(
+            p + ivec2(1, 0),
+            ivec2(0),
+            size - 1
+        );
+
+        ivec2 p11 = clamp(
+            p + ivec2(0, 0),
+            ivec2(0),
+            size - 1
+        );
+
+        return vec4(
+            texelFetch(uHooked, p00, 0).r,
+            texelFetch(uHooked, p10, 0).r,
+            texelFetch(uHooked, p01, 0).r,
+            texelFetch(uHooked, p11, 0).r
+        );
     }
 
     #define textureGatherOffset(tex, pos, offset, component) hookedGatherOffset(pos, offset)
@@ -199,12 +224,19 @@ void main() {
 private static translateStandalone(
   pass: MPVShaderPass
 ): ShaderTranslation {
-  const source = pass.source;
+  let source = this.preprocessGLSL(pass.source);
 
-  const compatibleSource = source.replace(
+  // Avoid collision with GLSL's built-in sample-related names.
+  source = source.replace(
     /\bvec4\s+sample\s*\(/,
     "vec4 debandSample("
   );
+
+  if (!/\bvec4\s+debandSample\s*\(/.test(source)) {
+    throw new Error(
+      "Standalone shader must define vec4 sample(sampler2D, vec2, vec2)."
+    );
+  }
 
   const fragmentSource = `#version 300 es
 
@@ -215,38 +247,19 @@ in vec2 vTexCoord;
 out vec4 fragColor;
 
 uniform sampler2D uInput;
-
 uniform vec2 image_size;
 uniform vec2 uInputSize;
-
-private static preprocessGLSL(source: string): string {
-  // Remove UTF-8 BOM if present.
-  source = source.replace(/^\uFEFF/, "");
-
-  // Remove any existing GLSL version declaration.
-  // The translator supplies #version 300 es itself.
-  source = source.replace(
-    /^\s*#version[^\n]*\n?/gm,
-    ""
-  );
-
-  // Remove leading whitespace before the shader source.
-  source = source.trimStart();
-
-  return source;
-}uniform vec4 cmul;
+uniform vec4 cmul;
 uniform float random;
 
-${compatibleSource}
+${source}
 
 void main() {
-    vec4 result = debandSample(
+    fragColor = debandSample(
         uInput,
         vTexCoord,
         uInputSize
     );
-
-    fragColor = result;
 }
 `;
 

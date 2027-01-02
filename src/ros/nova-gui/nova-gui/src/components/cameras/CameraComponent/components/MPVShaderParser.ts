@@ -74,7 +74,7 @@ export function parseMPVShader(input: string): MPVShader {
     const hooks = get("HOOK").map(d => d.args);
 
     const unsupported = hooks.filter(
-      hook => !["MAIN", "LUMA"].includes(hook)
+      hook => !["MAIN", "LUMA", "SCALED"].includes(hook)
     );
 
     if (unsupported.length) {

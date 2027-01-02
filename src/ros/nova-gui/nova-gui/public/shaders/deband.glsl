@@ -5,18 +5,18 @@
 // The threshold of difference below which a pixel is considered to be part of
 // a gradient. Higher = more debanding, but setting it too high diminishes image
 // details.
-#define THRESHOLD 64
+#define THRESHOLD 32
 
 // The range (in source pixels) at which to sample for neighbours. Higher values
 // will find more gradients, but lower values will deband more aggressively.
-#define RANGE 8
+#define RANGE 16
 
 // The number of debanding iterations to perform. Each iteration samples from
 // random positions, so increasing the number of iterations is likely to
 // increase the debanding quality. Conversely, it slows the shader down.
 // (Each iteration will use a multiple of the configured RANGE, and a
 // successively lower THRESHOLD - so setting it much higher has little effect)
-#define ITERATIONS 4
+#define ITERATIONS 2
 
 // Note: If performance is too slow, try eg. RANGE=16 ITERATIONS=2. In general,
 // an increase in the number of ITERATIONS should roughly correspond to a
@@ -61,9 +61,16 @@ vec4 sample(sampler2D tex, vec2 pos, vec2 tex_size)
 
     for (int i = 1; i <= ITERATIONS; i++) {
         // Use the average instead if the difference is below the threshold
-        vec4 avg = average(tex, pos, i*RANGE, h);
+        vec4 avg = average(tex, pos, float(i*RANGE), h);
         vec4 diff = abs(col - avg);
-        col = mix(avg, col, greaterThan(diff, vec4(THRESHOLD/(i*16384.0))));
+        vec4 threshold = vec4(float(THRESHOLD) / (float(i) * 16384.0)
+);
+
+col = mix(
+    avg,
+    col,
+    greaterThan(diff, threshold)
+);
     }
 
     return col;

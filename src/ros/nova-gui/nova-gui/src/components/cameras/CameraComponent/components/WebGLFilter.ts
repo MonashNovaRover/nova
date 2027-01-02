@@ -187,7 +187,7 @@ export class WebGLFilter {
     for (const name of this.samplers) {
       const location = this.uniforms.get(name);
 
-      if (location) {
+      if (location !== null) {
         gl.uniform1i(location, unit);
       }
 
@@ -319,7 +319,7 @@ export class WebGLFilter {
   ) {
     const location = this.uniforms.get(name);
 
-    if (location) {
+    if (location !== null) {
       this.gl.uniform2f(location, x, y);
     }
   }
@@ -333,7 +333,7 @@ export class WebGLFilter {
   ) {
     const location = this.uniforms.get(name);
 
-    if (location) {
+    if (location !== null) {
       this.gl.uniform4f(
         location,
         x,
@@ -350,7 +350,7 @@ export class WebGLFilter {
   ) {
     const location = this.uniforms.get(name);
 
-    if (location) {
+    if (location !== null) {
       this.gl.uniform1f(location, value);
     }
   }
