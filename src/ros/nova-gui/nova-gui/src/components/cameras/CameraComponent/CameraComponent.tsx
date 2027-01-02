@@ -240,6 +240,7 @@ export const CameraComponent = (props: CameraComponentProps) => {
     : <CameraVideo videoRef={videoRef} filters={filters} shaderFiles={[
       "/shaders/deband.glsl",
       "/shaders/ravu-zoom-ar-r3.hook",
+      "/shaders/joint-bilateral.glsl",
       "/shaders/adaptive-sharpen.glsl",
       "/shaders/blue-noise.glsl",
     ]}

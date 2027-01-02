@@ -49,7 +49,7 @@ export class MPVShaderTranslator {
   ): ShaderTranslation {
     if (
       !pass.hooks.length ||
-      !pass.hooks.some(h => ["MAIN", "LUMA", "SCALED"].includes(h))
+      !pass.hooks.some(h => ["MAIN", "LUMA", "SCALED", "CHROMA"].includes(h))
     ) {
       throw new Error("Unsupported MPV shader hook.");
     }
