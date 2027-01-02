@@ -54,6 +54,7 @@ export interface CameraFilters {
   rotation: number; // between -180 to 180
   contrast: number; // between 0 and 200
   brightness: number; // between 0 and 200
+  antiRinging: number; // between 0 to 1
 }
 
 const getInitialFilters = (cameraSerial: string): CameraFilters => {
@@ -236,7 +237,14 @@ export const CameraComponent = (props: CameraComponentProps) => {
   const cameraVideo = VideoComponent
     // eslint-disable-next-line react-hooks/refs
     ? VideoComponent({videoRef, filters})
-    : <CameraVideo videoRef={videoRef} filters={filters} />;
+    : <CameraVideo videoRef={videoRef} filters={filters} shaderFiles={[
+      "/shaders/deband.glsl",
+      "/shaders/ravu-zoom-ar-r3.hook",
+      "/shaders/joint-bilateral.glsl",
+      "/shaders/adaptive-sharpen.glsl",
+      "/shaders/blue-noise.glsl",
+    ]}
+    />;
   return (
     <Card className={` aspect-[${ASPECT_RATIO}] `} ref={cardRef}>
       <div ref={screenshotRef}>{cameraVideo}</div>
@@ -258,7 +266,7 @@ export const CameraComponent = (props: CameraComponentProps) => {
         {streamingState === StreamingState.LOADING && <Spinner />}
       </div>
 
-      <CardFooter className="absolute z-1 bottom-0 bg-gradient-to-t from-black/80 to-black/0">
+      <CardFooter className="absolute z-20 bottom-0 bg-gradient-to-t from-black/80 to-black/0">
         <div className="w-full flex flex-row justify-between px-1 items-center">
           <div className="text-lg font-semibold py-1">{cameraName}</div>
           {(isHovered || isSettingsOpen) && (
