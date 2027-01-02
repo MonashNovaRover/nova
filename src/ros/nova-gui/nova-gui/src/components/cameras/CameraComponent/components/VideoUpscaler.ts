@@ -1,32 +1,81 @@
-
 import {
   MPVShader,
   MPVShaderPass,
   parseMPVShader,
 } from "./MPVShaderParser";
 
-function decodeLUT(hex: string): Uint16Array {
-  const clean = hex.replace(/[^0-9a-f]/gi, "");
+function float32ToFloat16(value: number): number {
+  const f32 = new Float32Array(1);
+  const u32 = new Uint32Array(f32.buffer);
 
-  if (clean.length % 2 !== 0) {
+  f32[0] = value;
+
+  const bits = u32[0];
+
+  const sign = (bits >>> 16) & 0x8000;
+  let exponent = ((bits >>> 23) & 0xff) - 127 + 15;
+  let mantissa = bits & 0x7fffff;
+
+  if (exponent <= 0) {
+    if (exponent < -10) return sign;
+
+    mantissa = (mantissa | 0x800000) >> (1 - exponent);
+
+    return sign | ((mantissa + 0x1000) >> 13);
+  }
+
+  if (exponent >= 31) {
+    return sign | 0x7c00;
+  }
+
+  mantissa += 0x1000;
+
+  if (mantissa & 0x800000) {
+    mantissa = 0;
+    exponent++;
+
+    if (exponent >= 31) {
+      return sign | 0x7c00;
+    }
+  }
+
+  return sign | (exponent << 10) | (mantissa >> 13);
+}
+
+function decodeLUT(hex: string): Uint16Array {
+  const clean = hex.replace(/\s+/g, "");
+
+  if (!/^[0-9a-f]*$/i.test(clean)) {
     throw new Error("Invalid LUT hexadecimal data.");
   }
 
-  const bytes = new Uint8Array(clean.length / 4);
-
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(
-      clean.substring(i * 4, i * 4 + 4),
-      16
+  if (clean.length % 8 !== 0) {
+    throw new Error(
+      "LUT data must contain complete 32-bit float values."
     );
   }
 
-  if (bytes.length % 2 !== 0) {
-    throw new Error("LUT contains an incomplete 16-bit value.");
-  }
+  const components = new Uint16Array(clean.length / 8);
 
-  return new Uint16Array(bytes.buffer);
+  const buffer = new ArrayBuffer(4);
+  const view = new DataView(buffer);
+
+  for (let i = 0; i < components.length; i++) {
+    const raw = Number.parseInt(
+      clean.substring(i * 8, i * 8 + 8),
+      16
+    );
+
+    // Source hexadecimal represents little-endian bytes.
+    view.setUint32(0, raw, false);
+
+    const float32 = view.getFloat32(0, true);
+
+    components[i] = float32ToFloat16(float32);
+  }
+  return components;
 }
+
 interface EmbeddedLUT {
   name: string;
   width: number;
@@ -287,6 +336,26 @@ export class VideoUpscaler {
       sources.map(parseMPVShader);
 
     const luts = sources.flatMap(extractEmbeddedLUTs);
+
+    for (const lut of luts) {
+      console.log("RAW LUT:", {
+        name: lut.name,
+        width: lut.width,
+        height: lut.height,
+        format: lut.format,
+        hexCharacters: lut.hex.length,
+        expectedHexCharacters:
+          lut.width * lut.height * 4 * 4,
+      });
+    }
+
+    for (const lut of luts) {
+      console.log("LUT DATA SAMPLE:", {
+        name: lut.name,
+        first64: lut.hex.substring(0, 64),
+        first128: lut.hex.substring(0, 128),
+      });
+    }
 
     const lut3 = luts.find(
       lut => lut.name === "ravu_zoom_lut3"
@@ -558,6 +627,15 @@ export class VideoUpscaler {
       in vec2 vTexCoord;
       out vec4 fragColor;
 
+      float sampleLuma(sampler2D tex, vec2 uv) {
+        vec3 rgb = texture(tex, uv).rgb;
+
+        return dot(
+          rgb,
+          vec3(0.2126, 0.7152, 0.0722)
+        );
+      }
+
       vec4 textureGatherOffset(
         sampler2D tex,
         vec2 coord,
@@ -571,29 +649,46 @@ export class VideoUpscaler {
 
         vec2 halfTexel = texel * 0.5;
 
-        float a = texture(
-            tex, p + vec2(-halfTexel.x, -halfTexel.y)
-        )[component];
+        float a = sampleLuma(
+          tex,
+          p + vec2(-halfTexel.x, -halfTexel.y)
+        );
 
-        float b = texture(
-            tex, p + vec2(halfTexel.x, -halfTexel.y)
-        )[component];
+        float b = sampleLuma(
+          tex,
+          p + vec2(halfTexel.x, -halfTexel.y)
+        );
 
-        float c = texture(
-            tex, p + vec2(halfTexel.x, halfTexel.y)
-        )[component];
+        float c = sampleLuma(
+          tex,
+          p + vec2(halfTexel.x, halfTexel.y)
+        );
 
-        float d = texture(
-            tex, p + vec2(-halfTexel.x, halfTexel.y)
-        )[component];
+        float d = sampleLuma(
+          tex,
+          p + vec2(-halfTexel.x, halfTexel.y)
+        );
 
         return vec4(a, b, c, d);
       }
-
       ${source}
 
       void main() {
-        fragColor = hook();
+        vec3 original = texture(uVideo, vTexCoord).rgb;
+
+        float originalLuma = dot(
+          original,
+          vec3(0.2126, 0.7152, 0.0722)
+        );
+
+        float enhancedLuma = hook().r;
+
+        vec3 outputColor = original + vec3(enhancedLuma - originalLuma);
+
+        fragColor = vec4(
+          clamp(outputColor, 0.0, 1.0),
+          1.0
+        );
       }
     `;
   }
