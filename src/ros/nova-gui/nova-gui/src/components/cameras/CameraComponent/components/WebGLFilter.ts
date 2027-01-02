@@ -107,7 +107,8 @@ export class WebGLFilter {
       gl,
       options,
       program,
-      translation.samplers
+      translation.samplers,
+      translation.isLumaPass
     );
 
     filter.initializeUniforms(
@@ -235,10 +236,6 @@ export class WebGLFilter {
         lumaLocation,
         this.isLumaPass ? 1 : 0
       );
-    }
-
-    if (lumaLocation) {
-      gl.uniform1i(lumaLocation, this.isLumaPass ? 1 : 0);
     }
 
     // Bind additional LUTs and declared textures.
