@@ -21,14 +21,13 @@ in
     # SSD Maintainence
     services.fstrim.enable = lib.mkDefault true;
 
-    # Faster CPU scheduler
-    services.scx = {
+    # CPU Scheduler - Prioritizes desktop under load
+    services.scx-loader = {
       enable = lib.mkDefault true;
-      scheduler = lib.mkDefault "scx_lavd";
-      extraArgs = lib.mkDefault [
-        "--autopower"
-      ];
-      package = lib.mkDefault pkgs.scx.rustscheds;
+      config = {
+        default_sched = lib.mkDefault "scx_pandemonium";
+      };
+      schedsPackages = lib.mkDefault [ pkgs.scx.rustscheds ];
     };
 
     # Deprioritzes the nix daemon, increasing responsiveness for laptop
